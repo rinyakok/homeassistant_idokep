@@ -3,7 +3,5 @@
     "country": [
         "HU"
     ],
-    "homeassistant": "2024.1.0",
-    "zip_release": true,
-    "filename": "idokep.zip"
+    "homeassistant": "2024.1.0"
 }
