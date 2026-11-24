@@ -24,8 +24,8 @@
     },
     "error": {
       "cannot_connect": "Could not connect to idokep.hu. Try again later.",
-      "location_not_found": "No weather data found on idokep.hu for this location.",
-      "location_fallback": "idokep.hu does not know this place and shows {shown} instead. Check the spelling."
+      "location_not_found": "No weather data found for this location in the Időkép API.",
+      "location_fallback": "The Időkép API does not know this place and returns {shown} instead. Check the spelling."
     },
     "abort": {
       "already_configured": "This location is already added.",
@@ -81,7 +81,7 @@
     "step": {
       "init": {
         "title": "Időkép options",
-        "description": "The 30-day forecast needs one more download from idokep.hu per update.",
+        "description": "The Időkép app API provides up to 21 days of daily forecast.",
         "data": {
           "forecast_days": "Daily forecast"
         }
@@ -92,7 +92,7 @@
     "forecast_days": {
       "options": {
         "15": "15 days",
-        "30": "30 days"
+        "21": "21 days"
       }
     }
   }

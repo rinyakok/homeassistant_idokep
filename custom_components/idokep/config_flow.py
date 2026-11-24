@@ -51,10 +51,10 @@ class LocationError(Exception):
 
 
 async def async_validate_location(hass: HomeAssistant, location: str) -> str:
-    """Check the location on idokep.hu and return its name as idokep spells it.
+    """Check the location through Időkép and return its canonical API name.
 
-    idokep.hu shows Budapest for place names it doesn't know, without an
-    error, so the place on the page must match the one the user typed.
+    Some Időkép responses may resolve an unknown place to another city, so
+    the API's returned city must match the one the user typed.
     """
     tz = await dt_util.async_get_time_zone(BUDAPEST_TZ_NAME)
     try:
@@ -186,7 +186,7 @@ class IdokepOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Choose 15 or 30 days."""
+        """Choose 15 or 21 days."""
         if user_input is not None:
             return self.async_create_entry(
                 data={CONF_FORECAST_DAYS: int(user_input[CONF_FORECAST_DAYS])}
@@ -195,6 +195,8 @@ class IdokepOptionsFlow(OptionsFlow):
         current = self._config_entry.options.get(
             CONF_FORECAST_DAYS, DEFAULT_FORECAST_DAYS
         )
+        if current not in FORECAST_DAYS_CHOICES:
+            current = DEFAULT_FORECAST_DAYS
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

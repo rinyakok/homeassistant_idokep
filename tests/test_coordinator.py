@@ -1,24 +1,22 @@
-"""Parser tests against saved idokep.hu pages."""
+"""Parser tests for the Időkép mobile API."""
 
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from bs4 import BeautifulSoup
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.idokep import coordinator
 from custom_components.idokep.binary_sensor import storm_expected
 from custom_components.idokep.coordinator import (
     FetchWeatherData,
-    generate_date,
     map_condition,
 )
 
-from .conftest import FIXTURE_TIME, FakeClientSession, load_fixture, pages_with_alerts
+from .conftest import FIXTURE_TIME, FakeClientSession
 
 BUDAPEST = ZoneInfo("Europe/Budapest")
 VALID_CONDITIONS = {
@@ -40,15 +38,6 @@ VALID_CONDITIONS = {
 }
 
 
-def _without(page: str, *selectors: str) -> str:
-    """Return the page with the given CSS selectors removed."""
-    soup = BeautifulSoup(page, "html.parser")
-    for selector in selectors:
-        for tag in soup.select(selector):
-            tag.decompose()
-    return str(soup)
-
-
 async def _fetch(session: FakeClientSession, local_tz=BUDAPEST) -> dict:
     return await FetchWeatherData(
         session, "Érd", local_tz, BUDAPEST, {"User-Agent": "test"}
@@ -57,7 +46,7 @@ async def _fetch(session: FakeClientSession, local_tz=BUDAPEST) -> dict:
 
 @pytest.fixture
 async def weather(freezer):
-    """Parse the saved Érd pages at the moment they were saved."""
+    """Parse synthetic Érd API data at the fixed test time."""
     freezer.move_to(FIXTURE_TIME)
     session = FakeClientSession()
     data = await _fetch(session)
@@ -65,35 +54,48 @@ async def weather(freezer):
     return data
 
 
-async def test_requests_both_pages_with_headers(weather) -> None:
-    """Both pages are downloaded with the integration's User-Agent."""
+async def test_requests_apis_with_headers(weather) -> None:
+    """Current and forecast data come from two API requests."""
     session = weather["session"]
     assert session.requested == [
-        "https://www.idokep.hu/idojaras/Érd",
-        "https://www.idokep.hu/elorejelzes/Érd",
+        "https://androidapi.idokep.hu/api/weather/%C3%89rd/",
+        "https://androidapi.idokep.hu/api/current_weather/%C3%89rd/",
     ]
     assert session.headers == [{"User-Agent": "test"}] * 2
 
 
 async def test_current_weather(weather) -> None:
-    """Current temperature and condition come from the current page."""
+    """Current temperature and mapped condition come from the mobile API."""
     assert weather["current"] == {
         "condition": "cloudy",
-        "condition_hu": "Erősen felhős",
+        "condition_hu": "erősen felhős",
         "native_temperature": 14,
         "native_temperature_unit": "°C",
-        "short_forecast": "Kettősfronti hatás várható",
+        "short_forecast": None,
         "sunrise": datetime(2026, 11, 18, 6, 54, tzinfo=BUDAPEST),
         "sunset": datetime(2026, 11, 18, 16, 5, tzinfo=BUDAPEST),
     }
 
 
+async def test_current_values_come_from_current_weather_api(freezer) -> None:
+    """API temperature and sky code supply the current weather."""
+    freezer.move_to(FIXTURE_TIME)
+    session = FakeClientSession()
+    session.current_api_response.update({"sky": "010", "temp": 9})
+
+    data = await _fetch(session)
+
+    assert data["current"]["native_temperature"] == 9
+    assert data["current"]["condition"] == "sunny"
+    assert data["current"]["condition_hu"] == "derült"
+
+
 async def test_daily_forecast(weather) -> None:
-    """The daily columns become one forecast per day with real dates."""
+    """API daily records become one forecast per day with real dates."""
     daily = weather["daily_forecast"]
     assert len(daily) == 15
     assert [d["datetime"][:10] for d in daily[:2]] == ["2026-11-18", "2026-11-19"]
-    # The month changes inside the forecast; the date comes from the title.
+    # The month changes inside the forecast; the API timestamp carries the date.
     assert daily[-1]["datetime"] == "2026-12-02T00:00:00+01:00"
     for day in daily:
         assert day["condition"] in VALID_CONDITIONS
@@ -102,9 +104,8 @@ async def test_daily_forecast(weather) -> None:
 
 
 async def test_daily_precipitation_amounts(weather) -> None:
-    """The daily rain amount is read from the "17 mm" text."""
-    amounts = [d["precipitation"] for d in weather["daily_forecast"][:6]]
-    assert amounts == [0.0, 17.0, 0.0, 0.0, 4.0, 0.0]
+    """The API has no daily precipitation amount."""
+    assert all("precipitation" not in day for day in weather["daily_forecast"])
 
 
 async def test_hourly_forecast(weather) -> None:
@@ -125,15 +126,15 @@ async def test_hourly_forecast(weather) -> None:
 
 
 async def test_hourly_precipitation_in_tenths_of_mm(weather) -> None:
-    """The "<!--34 mm-->" comments are tenths of a millimetre (issue #33)."""
+    """Hourly API rain amounts are retained in millimetres."""
     hourly = weather["hourly_forecast"]
-    # 14:00-22:00 on 19 November: the comments say 7 ... 3 "mm".
+    # 14:00-22:00 on 19 November.
     rainy = [hour["precipitation"] for hour in hourly[24:33]]
     assert rainy == [0.7, 1.2, 2.3, 3.4, 3.9, 3.2, 2.0, 0.9, 0.3]
-    # The hours of that day add up to the 17 mm of the daily forecast.
+    # The daily API records do not expose precipitation amounts.
     day = [h for h in hourly if h["datetime"].startswith("2026-11-19")]
     assert round(sum(h["precipitation"] for h in day), 1) == 17.9
-    assert weather["daily_forecast"][1]["precipitation"] == 17.0
+    assert "precipitation" not in weather["daily_forecast"][1]
 
 
 async def test_hourly_rain_chance_without_amount(weather) -> None:
@@ -144,10 +145,9 @@ async def test_hourly_rain_chance_without_amount(weather) -> None:
         for hour in hourly
         if hour["precipitation"] == 0
     }
-    assert chances["2026-11-19T00:00:00+01:00"] == 30
-    assert chances["2026-11-19T13:00:00+01:00"] == 22
-    assert chances["2026-11-19T23:00:00+01:00"] == 50
-    # Hours with no chance on the page stay at 0.
+    assert chances["2026-11-19T13:00:00+01:00"] == 0
+    assert chances["2026-11-19T23:00:00+01:00"] == 25
+    # Hours with no chance in the API stay at 0.
     assert chances["2026-11-18T14:00:00+01:00"] == 0
 
 
@@ -158,34 +158,24 @@ async def test_hourly_times_follow_local_time_zone(freezer) -> None:
     assert data["hourly_forecast"][0]["datetime"] == "2026-11-18T13:00:00+00:00"
 
 
-async def test_missing_parts_do_not_break_the_update(freezer) -> None:
-    """Missing sunrise, condition or a broken card only drop that value."""
+async def test_missing_api_sun_times_are_none(freezer) -> None:
+    """Absent API sunrise/sunset values remain unavailable."""
     freezer.move_to(FIXTURE_TIME)
-    current = _without(
-        load_fixture("idojaras.html"),
-        "img[src*=sunrise]",
-        "img[alt=Napkelte]",
-        "div.current-weather",
-    )
-    hourly_page = BeautifulSoup(load_fixture("elorejelzes.html"), "html.parser")
-    hourly_page.select_one(".wide-hourly-forecast-card .tempBarGraph").decompose()
-    session = FakeClientSession(
-        {"/idojaras/": current, "/elorejelzes/": str(hourly_page)}
-    )
+    session = FakeClientSession()
+    session.api_response["next_days"][0]["sunrise"] = None
+    session.api_response["next_days"][0]["sunset"] = None
 
     data = await _fetch(session)
 
-    assert data["current"]["condition"] is None
-    assert data["current"]["native_temperature"] == 14
-    assert len(data["daily_forecast"]) == 15
-    assert len(data["hourly_forecast"]) == 35
+    assert data["current"]["sunrise"] is None
+    assert data["current"]["sunset"] is None
 
 
-async def test_page_without_weather_data_fails(freezer) -> None:
-    """A page without any weather data is an update error, not empty data."""
+async def test_api_without_forecast_data_fails(freezer) -> None:
+    """A response without forecast lists is an update error."""
     freezer.move_to(FIXTURE_TIME)
-    empty = "<html><body>Nincs ilyen település</body></html>"
-    session = FakeClientSession({"/idojaras/": empty, "/elorejelzes/": empty})
+    session = FakeClientSession()
+    session.api_response = {}
     with pytest.raises(UpdateFailed):
         await _fetch(session)
 
@@ -197,6 +187,55 @@ def test_unknown_condition_is_none_and_logged_once(caplog, monkeypatch) -> None:
         assert map_condition("Teljesen új állapot") is None
         assert map_condition("teljesen  új állapot ") is None
     assert caplog.text.count("Unknown idokep.hu weather condition") == 1
+
+
+@pytest.mark.parametrize(
+    ("sky", "expected_title", "expected_condition"),
+    [
+        ("023", "erősen felhős", "cloudy"),
+        ("921", "felhős", "cloudy"),
+        ("934", "borult", "cloudy"),
+        ("944", "eső", "rainy"),
+        ("955", "havas-eső", "snowy-rainy"),
+        ("966", "hó", "snowy"),
+    ],
+)
+def test_current_condition_uses_mapping_then_tens_digit_fallback(
+    sky, expected_title, expected_condition, caplog, monkeypatch
+) -> None:
+    """Unknown codes log and fall back to their tens digit."""
+    monkeypatch.setattr(coordinator, "_missing_sky_mappings", set())
+    with caplog.at_level(logging.WARNING):
+        title, condition = coordinator._current_condition_from_sky(sky)
+    assert title == expected_title
+    assert condition == expected_condition
+    if sky == "023":
+        assert "Missing Időkép sky mapping" not in caplog.text
+    else:
+        assert "Missing Időkép sky mapping" in caplog.text
+        assert "github.com/rinyakok/homeassistant_idokep/issues" in caplog.text
+
+
+async def test_current_api_error_response_fails(freezer) -> None:
+    """A 200 response with an API error object is still a failed update."""
+    freezer.move_to(FIXTURE_TIME)
+    session = FakeClientSession()
+    session.current_api_response = {"error": {"message": "Nincs ilyen város!"}}
+    with pytest.raises(UpdateFailed, match="Nincs ilyen város"):
+        await _fetch(session)
+
+
+async def test_forecast_sky_title_mismatch_is_logged(freezer, caplog, monkeypatch):
+    """Unknown API code/title pairs are logged while forecasts are retained."""
+    freezer.move_to(FIXTURE_TIME)
+    monkeypatch.setattr(coordinator, "_missing_sky_mappings", set())
+    session = FakeClientSession()
+    session.api_response["next_hours"][0]["sky"] = "999"
+    with caplog.at_level(logging.WARNING):
+        data = await _fetch(session)
+    assert data["hourly_forecast"]
+    assert "Missing Időkép sky mapping for sky='999'" in caplog.text
+    assert "github.com/rinyakok/homeassistant_idokep/issues" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -215,40 +254,25 @@ def test_map_condition(text, expected) -> None:
     assert map_condition(text) == expected
 
 
-def test_generate_date_rolls_into_next_month() -> None:
-    """A day number lower than today belongs to the next month."""
-    today = date(2026, 12, 30)
-    assert generate_date(31, today) == date(2026, 12, 31)
-    assert generate_date(2, today) == date(2027, 1, 2)
-
-
-def test_generate_date_invalid_day_returns_none() -> None:
-    """A day that does not exist returns None instead of a text."""
-    assert generate_date(31, date(2026, 11, 30)) is None
-
-
-async def test_page_shows_which_place_idokep_used(weather) -> None:
-    """The place from the page title is returned (Budapest for unknown names)."""
+async def test_forecast_api_returns_canonical_place_name(weather) -> None:
+    """The canonical place name comes from the forecast API."""
     assert weather["location"] == "Érd"
 
 
 @pytest.mark.parametrize(
-    ("title", "expected"),
+    ("payload", "expected"),
     [
-        ("Érd időjárás - Időkép", "Érd"),
-        ("Budapest XI. kerület időjárás - Időkép", "Budapest XI. kerület"),
-        ("Időkép", None),
+        ({"today": {"city": "Érd"}}, "Érd"),
+        ({"today": {"city": "Budapest XI. kerület"}}, "Budapest XI. kerület"),
+        ({"today": {"city": "  Érd  "}}, "Érd"),
+        ({"today": {"city": " "}}, None),
+        ({"today": {}}, None),
+        ({}, None),
     ],
 )
-def test_parse_location_name(title, expected) -> None:
-    """The place name is the part before 'időjárás' in the title."""
-    soup = BeautifulSoup(f"<title>{title}</title>", "html.parser")
-    assert coordinator.parse_location_name(soup) == expected
-
-
-def test_parse_location_name_without_title() -> None:
-    """A page without a title gives no place name."""
-    assert coordinator.parse_location_name(BeautifulSoup("", "html.parser")) is None
+def test_parse_api_location(payload, expected) -> None:
+    """The city is taken from today.city in the forecast API response."""
+    assert coordinator._parse_api_location(payload) == expected
 
 
 def _hour(start: str, condition: str) -> dict:
@@ -279,7 +303,7 @@ def test_storm_expected(forecast, expected) -> None:
 
 
 async def test_daily_hazard_notes(weather) -> None:
-    """The "veszély" notes of the daily forecast (real data, 2026-11-18)."""
+    """Daily warning notes come from the API warning fields."""
     hazards = weather["hazards"]
     assert [(h["date"], h["description"]) for h in hazards] == [
         ("2026-11-18", "Hidegfront erős széllel"),
@@ -289,89 +313,95 @@ async def test_daily_hazard_notes(weather) -> None:
         ("2026-11-23", "Hidegfront erős széllel"),
     ]
     assert hazards[1]["icon_url"] == (
-        "https://www.idokep.hu/assets/alertIcons/nagymennyisegu_eso.png"
+        "https://androidapi.idokep.hu/assets/alertIcons/nagymennyisegu_eso.png"
     )
 
 
 async def test_no_alerts_on_a_calm_day(weather) -> None:
-    """No coloured alert was active when the pages were saved."""
+    """Level-zero API entries do not become active alerts."""
     assert weather["alerts"] == []
 
 
-async def test_coloured_alerts(freezer) -> None:
-    """Alert bar and hourly alerts; repeated hourly alerts count once."""
+async def test_api_alerts_map_levels_and_merge_periods(freezer) -> None:
+    """Alerts map levels and deduplicate matching now/today entries."""
     freezer.move_to(FIXTURE_TIME)
-    data = await _fetch(FakeClientSession(pages_with_alerts()))
+    session = FakeClientSession()
+    session.current_api_response["alert"] = {
+        "now": [
+            {"type": "szel", "level": 1},
+            {"type": "zivatar", "level": 2},
+            {"type": "eso", "level": 0},
+        ],
+        "today": [
+            {"type": "szel", "level": 1},
+            {"type": "zivatar", "level": 3},
+            {"type": "ho", "level": 3},
+        ],
+    }
+
+    data = await _fetch(session)
 
     assert data["alerts"] == [
         {
             "level": "yellow",
             "type": "wind",
-            "description": "Sárga riasztás szélre",
+            "description": "Szél",
             "icon_url": None,
+            "periods": ["now", "today"],
         },
         {
             "level": "orange",
             "type": "thunderstorm",
-            "description": "Narancs riasztás zivatar",
-            "icon_url": "https://www.idokep.hu/images/alerts/thunder.png",
+            "description": "Zivatar",
+            "icon_url": None,
+            "periods": ["now"],
         },
         {
             "level": "red",
-            "type": "storm",
-            "description": "Piros riasztás viharos szélre",
-            "icon_url": "https://www.idokep.hu/images/alerts/storm.png",
+            "type": "thunderstorm",
+            "description": "Zivatar",
+            "icon_url": None,
+            "periods": ["today"],
+        },
+        {
+            "level": "red",
+            "type": "snow",
+            "description": "Hó",
+            "icon_url": None,
+            "periods": ["today"],
         },
     ]
 
 
-@pytest.mark.parametrize(
-    ("text", "expected_type"),
-    [
-        ("Sárga riasztás ónos esőre", "freezing_rain"),
-        ("Sárga riasztás hóra", "snow"),
-        ("Narancs riasztás hőségre", "heat"),
-        ("Sárga riasztás ködre", "fog"),
-        ("Valami új", "general"),
-    ],
-)
-def test_alert_types(text, expected_type) -> None:
-    """The alert type comes from the Hungarian text."""
-    assert coordinator._alert_type(text) == expected_type
+async def test_alert_api_requires_now_and_today_lists(freezer) -> None:
+    """Unexpected alert response shapes fail visibly instead of hiding alerts."""
+    freezer.move_to(FIXTURE_TIME)
+    session = FakeClientSession()
+    session.current_api_response["alert"] = {"now": []}
+
+    with pytest.raises(UpdateFailed, match=r"alert\.today"):
+        await _fetch(session)
 
 
-async def test_30_day_forecast(freezer) -> None:
-    """With 30 days the daily forecast comes from the 30-day page."""
+async def test_21_day_forecast(freezer) -> None:
+    """The API provides up to 21 days of daily forecast."""
     freezer.move_to(FIXTURE_TIME)
     session = FakeClientSession()
 
-    data = await FetchWeatherData(session, "Érd", BUDAPEST, BUDAPEST, None, 30)
+    data = await FetchWeatherData(session, "Érd", BUDAPEST, BUDAPEST, None, 21)
 
     daily = data["daily_forecast"]
-    assert len(daily) == 30
+    assert len(daily) == 21
     assert daily[0]["datetime"] == "2026-11-18T00:00:00+01:00"
-    assert daily[-1]["datetime"] == "2026-12-17T00:00:00+01:00"
+    assert daily[-1]["datetime"] == "2026-12-08T00:00:00+01:00"
     # min and max close together ("min-max-close"): still max, then min.
     assert (daily[8]["temperature"], daily[8]["templow"]) == (3, 1)
-    assert session.requested[-1] == "https://www.idokep.hu/30napos/Érd"
+    assert session.requested == [
+        "https://androidapi.idokep.hu/api/weather/%C3%89rd/",
+        "https://androidapi.idokep.hu/api/current_weather/%C3%89rd/",
+    ]
 
 
-async def test_30_day_page_broken_keeps_15_days(freezer) -> None:
-    """If the 30-day page can't be read, the 15-day forecast is kept."""
-    freezer.move_to(FIXTURE_TIME)
-    session = FakeClientSession(
-        {
-            "/idojaras/": load_fixture("idojaras.html"),
-            "/elorejelzes/": load_fixture("elorejelzes.html"),
-            "/30napos/": "<html><body>átalakítás alatt</body></html>",
-        }
-    )
-
-    data = await FetchWeatherData(session, "Érd", BUDAPEST, BUDAPEST, None, 30)
-
-    assert len(data["daily_forecast"]) == 15
-
-
-async def test_15_days_downloads_two_pages(weather) -> None:
-    """The default needs no extra download."""
-    assert not any("/30napos/" in url for url in weather["session"].requested)
+async def test_15_day_option_limits_api_forecast(weather) -> None:
+    """The default limits the 21-day API response to 15 days."""
+    assert len(weather["daily_forecast"]) == 15

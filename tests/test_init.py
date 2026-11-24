@@ -15,12 +15,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.idokep import DATA_RUNTIME, get_entry_data
 from custom_components.idokep.const import DOMAIN
 
-from .conftest import FIXTURE_TIME, FakeClientSession, load_fixture, pages_with_alerts
+from .conftest import FIXTURE_TIME, FakeClientSession
 
 
 @pytest.fixture(autouse=True)
 def _frozen_time(freezer):
-    """All tests run at the moment the pages were saved."""
+    """All tests run at the fixed API fixture time."""
     freezer.move_to(FIXTURE_TIME)
 
 
@@ -154,13 +154,10 @@ async def test_connection_error_retries_setup(hass: HomeAssistant, fake_idokep) 
 async def test_unknown_location_is_logged(
     hass: HomeAssistant, monkeypatch, caplog
 ) -> None:
-    """An existing entry whose place idokep doesn't know logs a warning once."""
-    budapest = load_fixture("idojaras.html").replace(
-        "Érd időjárás", "Budapest időjárás"
-    )
-    session = FakeClientSession(
-        {"/idojaras/": budapest, "/elorejelzes/": load_fixture("elorejelzes.html")}
-    )
+    """An existing entry whose place the API doesn't know logs a warning once."""
+    session = FakeClientSession()
+    session.echo_location = False
+    session.api_response["today"]["city"] = "Budapest"
     monkeypatch.setattr(
         "custom_components.idokep.coordinator.async_get_clientsession",
         lambda hass: session,
@@ -176,7 +173,6 @@ async def test_unknown_location_is_logged(
 
 async def test_user_flow_uses_idokep_spelling(hass: HomeAssistant, fake_idokep) -> None:
     """The place name is stored as idokep.hu writes it."""
-    fake_idokep.pages["/idojaras/"] = load_fixture("idojaras.html")
     fake_idokep.echo_location = False  # "erd" shows the Érd page
 
     result = await _start_user_flow(hass, " erd ")
@@ -190,13 +186,10 @@ async def test_user_flow_uses_idokep_spelling(hass: HomeAssistant, fake_idokep) 
 
 
 async def test_user_flow_place_unknown_to_idokep(hass: HomeAssistant) -> None:
-    """idokep.hu shows Budapest for unknown places; the flow says so."""
-    budapest = load_fixture("idojaras.html").replace(
-        "Érd időjárás", "Budapest időjárás"
-    )
-    session = FakeClientSession(
-        {"/idojaras/": budapest, "/elorejelzes/": load_fixture("elorejelzes.html")}
-    )
+    """The API's canonical city lets the flow detect a location fallback."""
+    session = FakeClientSession()
+    session.echo_location = False
+    session.api_response["today"]["city"] = "Budapest"
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
             "custom_components.idokep.config_flow.async_get_clientsession",
@@ -209,10 +202,11 @@ async def test_user_flow_place_unknown_to_idokep(hass: HomeAssistant) -> None:
     assert result["description_placeholders"] == {"shown": "Budapest"}
 
 
-async def test_user_flow_no_weather_data(hass: HomeAssistant, fake_idokep) -> None:
-    """A page without weather data gives a clear error."""
-    empty = "<html><head><title>Hiba</title></head><body></body></html>"
-    fake_idokep.pages = {"/idojaras/": empty, "/elorejelzes/": empty}
+async def test_user_flow_current_api_unknown_location(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """The current API's unknown-location error is shown in the form."""
+    fake_idokep.current_api_response = {"error": {"message": "Nincs ilyen város!"}}
 
     result = await _start_user_flow(hass, "Érd")
 
@@ -314,15 +308,13 @@ async def test_reconfigure_same_place_other_spelling(
 
 
 async def test_new_sensor_states(hass: HomeAssistant, fake_idokep) -> None:
-    """Hungarian condition, short forecast, sun times and binary sensors."""
+    """Hungarian condition, disabled short forecast, sun times and binary sensors."""
     await _setup(hass)
 
     assert hass.states.get("sensor.idokep_erd_condition_hungarian").state == (
-        "Erősen felhős"
+        "erősen felhős"
     )
-    assert hass.states.get("sensor.idokep_erd_short_forecast").state == (
-        "Kettősfronti hatás várható"
-    )
+    assert hass.states.get("sensor.idokep_erd_short_forecast").state == "unknown"
     assert hass.states.get("sensor.idokep_erd_sunrise").state == (
         "2026-11-18T05:54:00+00:00"
     )
@@ -337,11 +329,11 @@ async def test_new_sensor_states(hass: HomeAssistant, fake_idokep) -> None:
 
 
 async def test_weather_extra_attributes(hass: HomeAssistant, fake_idokep) -> None:
-    """Short forecast and the rain of the current hour, as in HA-Idokep."""
+    """The short forecast is disabled; current-hour rain values remain."""
     await _setup(hass)
 
     attributes = hass.states.get("weather.idokep_erd").attributes
-    assert attributes["short_forecast"] == "Kettősfronti hatás várható"
+    assert attributes["short_forecast"] is None
     assert attributes["precipitation"] == 0.0
     assert attributes["precipitation_probability"] == 0
 
@@ -388,9 +380,17 @@ async def test_alert_sensors_on_a_calm_day(hass: HomeAssistant, fake_idokep) -> 
 
 
 async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
-    """Alert sensors and their attributes (same as HA-Idokep)."""
-    fake_idokep.pages = pages_with_alerts()
-    fake_idokep.echo_location = False
+    """API alert sensors map severities and report their forecast periods."""
+    fake_idokep.current_api_response["alert"] = {
+        "now": [
+            {"type": "szel", "level": 1},
+            {"type": "zivatar", "level": 2},
+        ],
+        "today": [
+            {"type": "szel", "level": 1},
+            {"type": "zivatar", "level": 3},
+        ],
+    }
     await _setup(hass)
 
     alert = hass.states.get("binary_sensor.idokep_erd_weather_alert")
@@ -402,8 +402,9 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
     assert alert.attributes["alerts"][0] == {
         "level": "yellow",
         "type": "wind",
-        "description": "Sárga riasztás szélre",
+        "description": "Szél",
         "icon_url": None,
+        "periods": ["now", "today"],
     }
 
     orange = hass.states.get("binary_sensor.idokep_erd_orange_alert")
@@ -413,8 +414,9 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
         "alerts": [
             {
                 "type": "thunderstorm",
-                "description": "Narancs riasztás zivatar",
-                "icon_url": "https://www.idokep.hu/images/alerts/thunder.png",
+                "description": "Zivatar",
+                "icon_url": None,
+                "periods": ["now"],
             }
         ],
     }
@@ -435,19 +437,19 @@ async def _daily_forecast(hass: HomeAssistant) -> list[dict]:
     return response["weather.idokep_erd"]["forecast"]
 
 
-async def test_options_30_day_forecast(hass: HomeAssistant, fake_idokep) -> None:
-    """Choosing 30 days reloads the entry with a 30-day daily forecast."""
+async def test_options_21_day_forecast(hass: HomeAssistant, fake_idokep) -> None:
+    """Choosing 21 days reloads the entry with the full API forecast."""
     entry = await _setup(hass)
     assert len(await _daily_forecast(hass)) == 15
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"forecast_days": "30"}
+        result["flow_id"], {"forecast_days": "21"}
     )
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {"forecast_days": 30}
-    assert len(await _daily_forecast(hass)) == 30
-    assert any("/30napos/" in url for url in fake_idokep.requested)
+    assert entry.options == {"forecast_days": 21}
+    assert len(await _daily_forecast(hass)) == 21
+    assert any("/api/weather/" in url for url in fake_idokep.requested)

@@ -29,8 +29,8 @@
 
 | Feature | What you get |
 |---|---|
-| 🌦️ **Weather entity** | Current weather, 15-day (optionally 30-day) daily and 36-hour hourly forecast: temperature, wind, precipitation and precipitation chance |
-| 🌡️ **Sensors** | Temperature, condition (also as the Hungarian text), short text forecast, sunrise, sunset, warning forecast |
+| 🌦️ **Weather entity** | Current weather, 15-day (optionally 21-day) daily and 36-hour hourly forecast: temperature, wind, precipitation and precipitation chance |
+| 🌡️ **Sensors** | Temperature, condition (also as the Hungarian text), sunrise, sunset, warning forecast; short text forecast is temporarily disabled |
 | ⚠️ **Weather alerts** | Any alert, plus yellow, orange and red alert sensors with details |
 | ⛈️ **Storm warning** | Thunderstorm forecast for the current or next hour |
 | 📍 **Many places** | Any number of places, one device per place |
@@ -60,7 +60,7 @@ For pre-releases, append `-alpha`, `-beta`, `-rc`, or `-dev`, optionally followe
 2. Type the place name as written on idokep.hu, e.g. **Pécs**. Accents are optional: `erd` is saved as `Érd`.
 3. Add more places the same way.
 
-- 🔧 **Options** (gear icon): daily forecast of 15 days (default) or 30 days.
+- 🔧 **Options** (gear icon): daily forecast of 15 days (default) or 21 days.
 - ✏️ **Reconfigure** changes the place; entity IDs stay the same.
 
 ### 🧩 Entities (for a place called Érd)
@@ -70,8 +70,8 @@ For pre-releases, append `-alpha`, `-beta`, `-rc`, or `-dev`, optionally followe
 | 🌦️ `weather.idokep_erd` | Current weather; daily and hourly forecast via `weather.get_forecasts` |
 | 🌡️ `sensor.idokep_erd_temperature` | Temperature (°C) |
 | ☁️ `sensor.idokep_erd_condition` | Condition, e.g. `rainy` |
-| 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Condition as written on idokep.hu, e.g. "Erősen felhős" |
-| 📝 `sensor.idokep_erd_short_forecast` | Short text forecast, e.g. "Kettősfronti hatás várható" |
+| 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Hungarian condition label, e.g. "erősen felhős" |
+| 📝 `sensor.idokep_erd_short_forecast` | Temporarily disabled; entity is retained for compatibility |
 | 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Today's sunrise and sunset |
 | 📅 `sensor.idokep_erd_warning_forecast` | Today's warning note, e.g. "Szeles nap"; all days in the `days` attribute |
 | ⚠️ `binary_sensor.idokep_erd_weather_alert` | Any weather alert; details in the attributes |
@@ -92,7 +92,7 @@ Both use the `idokep` domain, so only one can be installed.
 
 ### 🚧 Limits
 
-idokep.hu has no public API. The integration reads the web pages every 20 minutes, so a change on the website can break parts of it. The rest keeps working, and the problem is logged. 🐞 Please report problems in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
+Current temperature, condition, sunrise/sunset, resolved place name, hourly/daily forecasts and coloured alerts use the Időkép Android app's API. The short text forecast is temporarily disabled, but its entity is retained for compatibility. The API provides up to 21 daily forecasts and does not provide daily precipitation amounts. Changes to the API can affect the relevant data; problems are logged. 🐞 Please report missing sky mappings or other problems in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
 
 ---
 
@@ -127,8 +127,8 @@ Időjárási adatok, előrejelzés és időjárási riasztások az [idokep.hu](h
 
 | Funkció | Mit kapsz |
 |---|---|
-| 🌦️ **Weather entitás** | Aktuális időjárás, 15 napos (választhatóan 30 napos) napi és 36 órás óránkénti előrejelzés: hőmérséklet, szél, csapadék és csapadékesély |
-| 🌡️ **Szenzorok** | Hőmérséklet, időjárási állapot (az idokep.hu magyar szövegével is), rövid szöveges előrejelzés, napkelte, napnyugta, figyelmeztető előrejelzés |
+| 🌦️ **Weather entitás** | Aktuális időjárás, 15 napos (választhatóan 21 napos) napi és 36 órás óránkénti előrejelzés: hőmérséklet, szél, csapadék és csapadékesély |
+| 🌡️ **Szenzorok** | Hőmérséklet, időjárási állapot (az idokep.hu magyar szövegével is), napkelte, napnyugta, figyelmeztető előrejelzés; a rövid szöveges előrejelzés ideiglenesen kikapcsolva |
 | ⚠️ **Riasztások** | Bármilyen riasztás, valamint sárga, narancs és piros riasztás szenzor, részletekkel |
 | ⛈️ **Zivatar** | Zivatar az aktuális vagy a következő órában |
 | 🔌 **Kapcsolat** | Jelzi, ha az idokep.hu nem érhető el |
@@ -175,7 +175,7 @@ Másold a `custom_components/idokep` mappát a Home Assistant `<config>/custom_c
 > [!WARNING]
 > Ha az idokep.hu nem ismeri a nevet, **Budapestet mutatja helyette**. Ilyenkor a beállítás hibát jelez („Ezt a települést az idokep.hu nem ismeri, helyette ezt mutatja: Budapest”), így nem kapsz véletlenül budapesti adatokat.
 
-- 🔧 **Beállítások (fogaskerék):** a napi előrejelzés lehet 15 napos (alapértelmezett) vagy 30 napos. A 30 naposhoz frissítésenként eggyel több oldalt tölt le az integráció.
+- 🔧 **Beállítások (fogaskerék):** a napi előrejelzés lehet 15 napos (alapértelmezett) vagy 21 napos.
 - ✏️ **Helyszín módosítása:** az integráció bejegyzésénél válaszd az **Újrakonfigurálás** pontot. Az entitásazonosítók nem változnak, így a vezérlőpultok és az automatizálások tovább működnek.
 
 <a id="entitasok"></a>
@@ -189,8 +189,8 @@ Egy „Érd” nevű helyszínnél, angol nyelvű Home Assistantben:
 | 🌦️ `weather.idokep_erd` | Aktuális időjárás, napi és óránkénti előrejelzés |
 | 🌡️ `sensor.idokep_erd_temperature` | Aktuális hőmérséklet (°C) |
 | ☁️ `sensor.idokep_erd_condition` | Aktuális állapot Home Assistant formában (pl. `rainy`, `partlycloudy`) |
-| 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Aktuális állapot úgy, ahogy az idokep.hu írja (pl. „Erősen felhős”) |
-| 📝 `sensor.idokep_erd_short_forecast` | Rövid szöveges előrejelzés (pl. „Kettősfronti hatás várható”) |
+| 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Aktuális állapot magyar megnevezése (pl. „erősen felhős”) |
+| 📝 `sensor.idokep_erd_short_forecast` | Ideiglenesen kikapcsolva; az entitás a kompatibilitás miatt megmarad |
 | 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Mai napkelte és napnyugta |
 | 📅 `sensor.idokep_erd_warning_forecast` | A mai figyelmeztetés (pl. „Szeles nap”); az összes nap a `days` attribútumban |
 | ⚠️ `binary_sensor.idokep_erd_weather_alert` | Bekapcsol, ha az idokep.hu bármilyen színes riasztást mutat |
@@ -201,7 +201,7 @@ Egy „Érd” nevű helyszínnél, angol nyelvű Home Assistantben:
 > [!NOTE]
 > Az entitásazonosítók a Home Assistant nyelvét követik az entitás létrehozásakor. Magyar nyelvnél például `sensor.idokep_erd_napkelte` lesz. A pontos azonosítót az entitás beállításainál látod.
 
-A **weather entitás** további attribútumai: `short_forecast` (rövid előrejelzés), `precipitation` és `precipitation_probability` (a következő óra csapadéka mm-ben és csapadékesélye %-ban).
+A **weather entitás** további attribútumai: `short_forecast` (jelenleg `null`), `precipitation` és `precipitation_probability` (a következő óra csapadéka mm-ben és csapadékesélye %-ban).
 
 <a id="riasztasok"></a>
 
@@ -211,17 +211,17 @@ Az idokep.hu kétféle figyelmeztetést mutat:
 
 #### 🟡 🟠 🔴 Színes riasztások
 
-Például „Sárga riasztás szélre”. Ezeket a `weather_alert` és a szintenkénti szenzorok jelzik.
+Az API a riasztásokat az `alert.now` (jelenleg aktív) és az `alert.today` (a mai napra) listában adja meg. A `level` értéke `0` esetén nincs riasztás, `1` sárga, `2` narancssárga, `3` vörös. Ezeket a `weather_alert` és a szintenkénti szenzorok jelzik. Az azonos típusú és szintű riasztások egyesítve jelennek meg; a `periods` attribútum tartalmazza a `now` és/vagy `today` értéket.
 
 | Attribútum (`weather_alert`) | Jelentés |
 |---|---|
 | `alert_count` | A riasztások száma |
 | `yellow_alerts`, `orange_alerts`, `red_alerts` | Szintenkénti darabszám |
-| `alerts` | Lista, elemenként `level` (szint), `type` (típus), `description` (az idokep.hu szövege) és `icon_url` |
+| `alerts` | Lista, elemenként `level` (szint), `type` (típus), `description`, `icon_url` és `periods` |
 
 A szintenkénti szenzorok attribútumai: `alert_count` és `alerts`.
 
-A `type` értékei: 💨 `wind` (szél), 🌪️ `storm` (vihar), ⛈️ `thunderstorm` (zivatar), 🌧️ `rain` (eső), ❄️ `snow` (hó), 🧊 `freezing_rain` (ónos eső), 🌫️ `fog` (köd), 🔥 `heat` (hőség), 🥶 `cold` (hideg), ❄️ `frost` (fagy), egyéb esetben `general`.
+A `type` értékei közé tartozik: 💨 `wind` (szél), ⛈️ `thunderstorm` (zivatar), 🌧️ `rain` (eső), ❄️ `snow` (hó vagy hófúvás), 🧊 `freezing_rain` (ónos eső), 🌫️ `fog` (köd), 🔥 `heat` (meleg), ❄️ `frost` (fagy). Ismeretlen API-típusnál az integráció `general` típust ad, és naplózza az új kódot.
 
 #### 📅 Figyelmeztető előrejelzés
 
@@ -244,8 +244,10 @@ response_variable: elorejelzes
 
 | Előrejelzés | Mezők |
 |---|---|
-| 📅 Napi | `datetime`, `condition`, `temperature` (max), `templow` (min), `precipitation` (mm) |
+| 📅 Napi | `datetime`, `condition`, `temperature` (max), `templow` (min) |
 | 🕐 Óránkénti | `datetime`, `condition`, `temperature`, `wind_speed` (km/h), `wind_bearing` (fok), `precipitation` (mm), `precipitation_probability` (%) |
+
+Az Időkép Android-alkalmazás API-ja adja az aktuális hőmérsékletet és állapotot, a riasztásokat, a napkelte/napnyugta adatokat, a településnév feloldását, valamint az órás és napi előrejelzést. A rövid szöveges előrejelzés ideiglenesen kikapcsolva marad, az entitás a kompatibilitás miatt megmarad. Az API legfeljebb 21 napi előrejelzést és nem tartalmaz napi csapadékmennyiséget.
 
 <a id="allapotok"></a>
 
@@ -371,10 +373,10 @@ actions:
 </details>
 
 <details>
-<summary><b>🌧️ Este 8-kor: lesz-e holnap eső?</b></summary>
+<summary><b>🌧️ Este 8-kor: várható-e eső a következő 36 órában?</b></summary>
 
 ```yaml
-alias: Holnapi eső
+alias: Eső a következő 36 órában
 triggers:
   - trigger: time
     at: "20:00:00"
@@ -383,15 +385,17 @@ actions:
     target:
       entity_id: weather.idokep_erd
     data:
-      type: daily
+      type: hourly
     response_variable: elorejelzes
   - variables:
-      holnap: "{{ elorejelzes['weather.idokep_erd'].forecast[1] }}"
+      varhato_csapadek: >-
+        {{ elorejelzes['weather.idokep_erd'].forecast
+           | map(attribute='precipitation') | map('float', 0) | sum }}
   - condition: template
-    value_template: "{{ holnap.precipitation | float(0) > 0 }}"
+    value_template: "{{ varhato_csapadek > 0 }}"
   - action: notify.notify
     data:
-      message: "Holnap {{ holnap.precipitation }} mm eső várható."
+      message: "A következő 36 órában {{ varhato_csapadek }} mm eső várható."
 ```
 
 </details>
@@ -441,12 +445,12 @@ Ha valami mégsem jelenik meg, nézd meg a **Beállítások → Rendszer → Nap
 
 ### 🚧 Korlátok
 
-- 🌐 **Nincs hivatalos API.** Az integráció az idokep.hu weboldalát olvassa. Ha az oldal szerkezete megváltozik, egyes adatok hiányozhatnak; a többi tovább frissül, és a naplóba kerül egy bejegyzés.
-- ⏱️ **Frissítés 20 percenként**, településenként két oldal (30 napos előrejelzésnél három). A zivatar szenzor is ilyenkor frissül.
+- 🌐 **Az aktuális hőmérsékletet és állapotot, a riasztásokat, a napkelte/napnyugta adatokat, a településnév feloldását, valamint az órás és napi előrejelzést az Időkép Android-alkalmazás API-ja adja.** A rövid szöveges előrejelzés ideiglenesen ki van kapcsolva. A nem ismert `sky` kódok naplózódnak; kérjük, jelentsd őket a [hibajegykezelőben](https://github.com/rinyakok/homeassistant_idokep/issues). Az API legfeljebb 21 napot és nem tartalmaz napi csapadékmennyiséget.
+- ⏱️ **Frissítés 20 percenként**, településenként két API-kérés. A zivatar szenzor is ilyenkor frissül.
 - 🇭🇺 **Csak magyarországi települések**, és csak azok, amelyeket az idokep.hu ismer.
-- 💧 **Páratartalom, légnyomás és aktuális szél nincs:** ezek az idokep.hu előrejelzés oldalain nem szerepelnek. Óránkénti szélsebesség és -irány az előrejelzésben van.
-- 💨 **A szélsebesség becslés:** az idokep.hu szélerősség-kategóriát mutat (pl. „mérsékelt”), ezt az integráció a kategória közepére (km/h) fordítja.
-- ⚠️ **Színes riasztások:** ezeket a riasztási sáv és az óránkénti előrejelzés ikonjai alapján olvassa az integráció. Ha egy riasztás csak a radar oldalon látszik, itt nem jelenik meg.
+- 💧 **Páratartalom, légnyomás és aktuális szél nincs.** Napi csapadékmennyiség sem érkezik az API-ból; az órás előrejelzésben csapadék és csapadékesély van.
+- 💨 **Az órás szélsebességet és -irányt az API adja.**
+- ⚠️ **Színes riasztások:** ezeket a `current_weather` API `alert.now` és `alert.today` mezőiből olvassa az integráció.
 
 <a id="gyik"></a>
 
