@@ -16,11 +16,10 @@ DEFAULT_LOCATION = "Budapest"
 CONFIG_FLOW_VERSION = 2
 CONF_LOCATION = "location"
 
-# Option: length of the daily forecast. 30 days needs one more page
-# (/30napos/) per update.
+# The Időkép mobile API provides up to 21 daily forecasts.
 CONF_FORECAST_DAYS = "forecast_days"
 DEFAULT_FORECAST_DAYS = 15
-FORECAST_DAYS_CHOICES = (15, 30)
+FORECAST_DAYS_CHOICES = (15, 21)
 
 # Separate config entry for one map station.
 CONF_STATION_CONFIG_ENTRY = "station_config_entry"
@@ -78,6 +77,7 @@ SMOG_PLATFORMS = [Platform.SENSOR]
 POLLEN_PLATFORMS = [Platform.SENSOR]
 RADAR_PLATFORMS = [Platform.IMAGE, Platform.CAMERA]
 BASE_IDOKEP_URL = "https://www.idokep.hu"
+IDOKEP_API_BASE_URL = "https://androidapi.idokep.hu/api"
 USER_AGENT_TEMPLATE = (
     "HomeAssistant-idokep/{integration_version} "
     "HomeAssistant/{ha_version} "
