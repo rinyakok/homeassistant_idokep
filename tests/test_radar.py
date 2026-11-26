@@ -11,6 +11,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.idokep import radar
 from custom_components.idokep.radar import (
     DATA_RADAR,
+    RADAR_COUNTRY_MASK_PATH,
     RADAR_TILE_API_PATH,
     RadarCardResourceView,
     RadarDataCoordinator,
@@ -50,10 +51,11 @@ def test_process_radar_index_rejects_invalid_structure() -> None:
     [
         "/radar/eu/ce_frame.png",
         "/radar/eu/tiles/{z}/{x}/{y}.webp",
+        RADAR_COUNTRY_MASK_PATH,
     ],
 )
 def test_radar_asset_paths_allow_expected_static_assets(path: str) -> None:
-    """The proxy permits image assets and tile templates under the radar path."""
+    """The proxy permits radar images, tiles, and the Hungary boundary mask."""
     assert _is_radar_asset_path(path)
 
 
@@ -156,3 +158,41 @@ async def test_radar_tile_view_proxies_image_from_fixed_upstream(monkeypatch) ->
     assert response.status == 200
     assert response.content_type == "image/png"
     assert response.body == b"PNG!"
+
+
+async def test_radar_tile_view_proxies_country_mask(monkeypatch) -> None:
+    """The fixed OpenStreetMap boundary asset is available as JSON."""
+    expected_url = f"https://www.idokep.hu{RADAR_COUNTRY_MASK_PATH}"
+
+    class MaskResponse:
+        headers = {"Content-Type": "application/octet-stream"}
+        content_length = 2
+
+        def raise_for_status(self) -> None:
+            return None
+
+        async def read(self) -> bytes:
+            return b"{}"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc) -> None:
+            return None
+
+    class MaskSession:
+        def get(self, url: str, timeout=None) -> MaskResponse:
+            assert url == expected_url
+            return MaskResponse()
+
+    monkeypatch.setattr(radar, "async_get_clientsession", lambda hass: MaskSession())
+    request = SimpleNamespace(
+        query={"path": RADAR_COUNTRY_MASK_PATH},
+        app={"hass": object()},
+    )
+
+    response = await RadarTileView().get(request)
+
+    assert response.status == 200
+    assert response.content_type == "application/octet-stream"
+    assert response.body == b"{}"
