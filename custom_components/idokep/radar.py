@@ -28,8 +28,12 @@ RADAR_REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
 RADAR_API_PATH = f"/api/{DOMAIN}/radar"
 RADAR_TILE_API_PATH = f"/api/{DOMAIN}/radar/tile"
 RADAR_CARD_RESOURCE_PATH = f"/{DOMAIN}/idokep-radar-card.js"
+RADAR_COUNTRY_MASK_PATH = "/assets/radarterkep/hungary-inverse.geojson"
 MAX_RADAR_ASSET_BYTES = 4 * 1024 * 1024
-_RADAR_ASSET_PATTERN = re.compile(r"/radar/eu/[A-Za-z0-9_./{}-]+\.(?:png|webp)")
+_RADAR_ASSET_PATTERN = re.compile(
+    r"(?:/radar/eu/[A-Za-z0-9_./{}-]+\.(?:png|webp)"
+    r"|/assets/radarterkep/hungary-inverse\.geojson)"
+)
 _RADAR_TILE_QUERY_SAFE = "/{}"
 
 
@@ -237,7 +241,7 @@ class RadarTileView(HomeAssistantView):
     requires_auth = True
 
     async def get(self, request: web.Request) -> web.Response:
-        """Fetch a validated radar PNG/WebP asset from Időkép."""
+        """Fetch a validated radar image or country-mask asset from Időkép."""
         path = request.query.get("path")
         if not _is_radar_asset_path(path):
             return self.json({"error": "Invalid radar asset path"}, 400)
@@ -248,7 +252,16 @@ class RadarTileView(HomeAssistantView):
             ) as response:
                 response.raise_for_status()
                 content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
-                if content_type not in ("image/png", "image/webp"):
+                allowed_content_types = (
+                    (
+                        "application/octet-stream",
+                        "application/geo+json",
+                        "application/json",
+                    )
+                    if path == RADAR_COUNTRY_MASK_PATH
+                    else ("image/png", "image/webp")
+                )
+                if content_type not in allowed_content_types:
                     return self.json({"error": "Unexpected radar asset type"}, 502)
                 if (
                     response.content_length is not None

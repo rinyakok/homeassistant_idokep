@@ -1,3 +1,7 @@
+const RADAR_ZOOM = 7;
+const RADAR_COUNTRY_MASK_URL =
+  "/api/idokep/radar/tile?path=%2Fassets%2Fradarterkep%2Fhungary-inverse.geojson";
+
 class IdokepRadarCard extends HTMLElement {
   constructor() {
     super();
@@ -10,6 +14,10 @@ class IdokepRadarCard extends HTMLElement {
     this._timer = null;
     this._objectUrls = new Map();
     this._urlOrder = [];
+    this._coverageUrls = new Map();
+    this._coverageSignature = "";
+    this._countryRings = null;
+    this._boundaryError = "";
     this._resizeObserver = null;
     this._frameRenderId = 0;
   }
@@ -46,6 +54,11 @@ class IdokepRadarCard extends HTMLElement {
     }
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
+    for (const objectUrl of this._objectUrls.values()) URL.revokeObjectURL(objectUrl);
+    for (const objectUrl of this._coverageUrls.values()) URL.revokeObjectURL(objectUrl);
+    this._objectUrls.clear();
+    this._coverageUrls.clear();
+    this._urlOrder = [];
   }
 
   getCardSize() {
@@ -72,10 +85,28 @@ class IdokepRadarCard extends HTMLElement {
       if (!response.ok) {
         throw new Error(`Radar API returned HTTP ${response.status}`);
       }
-      this._data = await response.json();
+      const data = await response.json();
+      const coverageSignature = JSON.stringify(data.coverage || {});
+      if (coverageSignature !== this._coverageSignature) {
+        for (const objectUrl of this._coverageUrls.values()) {
+          URL.revokeObjectURL(objectUrl);
+        }
+        this._coverageUrls.clear();
+        this._coverageSignature = coverageSignature;
+      }
+      this._data = data;
       this._frames = (this._data.frames || []).slice(-13);
       this._forecast = false;
       this._frameIndex = Math.max(0, this._frames.length - 1);
+      if (!this._countryRings) {
+        try {
+          await this._loadCountryBoundary();
+          this._boundaryError = "";
+        } catch (error) {
+          this._boundaryError = this._t("boundaryError");
+          console.error("Unable to load Hungary boundary for Időkép radar", error);
+        }
+      }
       this._render();
     } catch (error) {
       this._render(error.message || this._t("noData"));
@@ -90,6 +121,23 @@ class IdokepRadarCard extends HTMLElement {
 
   _currentFrames() {
     return this._forecast ? (this._data?.forecast || []) : this._frames;
+  }
+
+  async _loadCountryBoundary() {
+    const response = await this._fetch(RADAR_COUNTRY_MASK_URL);
+    if (!response.ok) {
+      throw new Error(`Radar boundary returned HTTP ${response.status}`);
+    }
+    const geojson = await response.json();
+    this._countryRings = (geojson.features || []).flatMap((feature) =>
+      feature.geometry?.type === "Polygon"
+        ? feature.geometry.coordinates
+        : [],
+    );
+    if (!this._countryRings.some((ring) => ring.length > 10)) {
+      this._countryRings = null;
+      throw new Error("Radar boundary contains no Hungary polygon");
+    }
   }
 
   _t(key) {
@@ -107,6 +155,7 @@ class IdokepRadarCard extends HTMLElement {
         provider: "Az adatok szolgáltatója:",
         noData: "Nem sikerült betölteni a radart.",
         imageError: "A radarkép nem érhető el.",
+        boundaryError: "Az országhatár-maszk nem érhető el.",
       },
       en: {
         title: "Időkép radar",
@@ -120,6 +169,7 @@ class IdokepRadarCard extends HTMLElement {
         provider: "Data provided by:",
         noData: "Could not load radar data.",
         imageError: "Radar image is unavailable.",
+        boundaryError: "The country boundary mask is unavailable.",
       },
     };
     return strings[language]?.[key] || strings.hu[key] || key;
@@ -146,25 +196,63 @@ class IdokepRadarCard extends HTMLElement {
     return objectUrl;
   }
 
+  async _coverageImageUrl(path) {
+    if (!path) return null;
+    if (this._coverageUrls.has(path)) return this._coverageUrls.get(path);
+    const response = await this._fetch(path);
+    if (!response.ok) {
+      throw new Error(`Radar coverage returned HTTP ${response.status}`);
+    }
+    const objectUrl = URL.createObjectURL(await response.blob());
+    this._coverageUrls.set(path, objectUrl);
+    return objectUrl;
+  }
+
   async _showFrame() {
-    if (!this._data) return;
+    if (!this._data) return false;
     const frame = this._activeFrame();
-    if (!frame) return;
+    if (!frame) return false;
     const renderId = ++this._frameRenderId;
     try {
-      const images = await Promise.all(
-        ["eu", "ce"].map(async (gridName) => {
-          if (!frame[gridName]) return null;
-          return {
-            gridName,
-            src: await this._imageUrl(frame[gridName]),
-            grid: this._data.grids[gridName],
-          };
-        }),
-      );
-      if (!this.isConnected || renderId !== this._frameRenderId) return;
+      const [coverageImages, images] = await Promise.all([
+        Promise.all(
+          ["eu", "ce"].map(async (gridName) => {
+            const path = this._data.coverage?.[gridName];
+            if (!path) return null;
+            return {
+              gridName,
+              src: await this._coverageImageUrl(path),
+              grid: this._data.grids[gridName],
+            };
+          }),
+        ),
+        Promise.all(
+          (this._needsEuGrid() ? ["eu", "ce"] : ["ce"]).map(
+            async (gridName) => {
+              if (!frame[gridName]) return null;
+              return {
+                gridName,
+                src: await this._imageUrl(frame[gridName]),
+                grid: this._data.grids[gridName],
+              };
+            },
+          ),
+        ),
+      ]);
+      if (!this.isConnected || renderId !== this._frameRenderId) return false;
+      const coverageLayer = this.shadowRoot.querySelector(".coverage-layers");
       const layer = this.shadowRoot.querySelector(".radar-layers");
-      if (!layer) return;
+      if (!coverageLayer || !layer) return false;
+      coverageLayer.replaceChildren();
+      for (const imageInfo of coverageImages) {
+        if (!imageInfo) continue;
+        const img = document.createElement("img");
+        img.alt = "";
+        img.draggable = false;
+        img.dataset.grid = imageInfo.gridName;
+        img.src = imageInfo.src;
+        coverageLayer.append(img);
+      }
       layer.replaceChildren();
       for (const imageInfo of images) {
         if (!imageInfo) continue;
@@ -177,14 +265,20 @@ class IdokepRadarCard extends HTMLElement {
       }
       this.shadowRoot.querySelector(".radar-time").textContent =
         this._formatTime(frame.time);
+      this.shadowRoot.querySelector(".map-timestamp").textContent =
+        this._formatTimestamp(frame.time);
+      this.shadowRoot.querySelector(".radar-error").textContent =
+        this._boundaryError;
       this.shadowRoot.querySelector(".radar-status").textContent = this._forecast
         ? this._t("forecast")
         : this._t("observed");
       this._positionLayers();
       this._updateControls();
+      return true;
     } catch (error) {
       this.shadowRoot.querySelector(".radar-error").textContent =
         error.message || this._t("imageError");
+      return false;
     } finally {
       if (renderId === this._frameRenderId) {
         this._updateControls();
@@ -206,10 +300,11 @@ class IdokepRadarCard extends HTMLElement {
         .title { flex:1; font-size:16px; font-weight:600; }
         .status { padding:4px 8px; border-radius:12px; background:var(--secondary-background-color, #eef2f5); color:var(--secondary-text-color); font-size:11px; }
         .map { position:relative; overflow:hidden; width:100%; height:clamp(280px, 52vw, 520px); background:#dce4e7; isolation:isolate; }
-        .base, .radar-layers { position:absolute; inset:0; overflow:hidden; }
+        .base, .coverage-layers, .radar-layers { position:absolute; inset:0; overflow:hidden; }
         .base { background:#e8ece8; }
         .base img { position:absolute; width:256px; height:256px; max-width:none; user-select:none; }
-        .radar-layers img { position:absolute; max-width:none; user-select:none; pointer-events:none; }
+        .coverage-layers img, .radar-layers img { position:absolute; max-width:none; user-select:none; pointer-events:none; }
+        .country-mask { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
         .controls { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; padding:12px 16px 8px; }
         button { border:0; border-radius:8px; padding:8px 11px; background:var(--secondary-background-color, #eef2f5); color:var(--primary-text-color); font:inherit; cursor:pointer; }
         button[aria-pressed="true"], .play { background:var(--primary-color, #03a9f4); color:#fff; }
@@ -223,6 +318,9 @@ class IdokepRadarCard extends HTMLElement {
         .attribution a:hover { text-decoration:underline; }
         .map-credit { position:absolute; z-index:2; left:5px; bottom:4px; padding:2px 5px; border-radius:3px; background:rgba(255,255,255,.82); color:#333; font-size:9px; }
         .map-credit a { color:#245b79; text-decoration:none; }
+        .map-timestamp { position:absolute; z-index:3; top:12px; left:12px; padding:5px 8px; border-radius:4px; background:rgba(255,255,255,.88); color:#263238; box-shadow:0 1px 4px rgba(0,0,0,.25); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; pointer-events:none; }
+        .watermark { position:absolute; z-index:3; right:12px; bottom:10px; display:flex; align-items:center; gap:4px; color:#fff; font-size:19px; font-weight:700; letter-spacing:-.6px; text-shadow:0 1px 4px rgba(0,0,0,.8); opacity:.9; pointer-events:none; }
+        .watermark svg { width:24px; height:24px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
         @media (max-width:520px) { .map { height:280px; } .controls { gap:7px; padding-left:10px; padding-right:10px; } .mode { padding-bottom:8px; } }
       </style>
       <ha-card>
@@ -233,7 +331,14 @@ class IdokepRadarCard extends HTMLElement {
         </div>
         <div class="map" role="img" aria-label="${this._t("map")}">
           <div class="base"></div>
+          <div class="coverage-layers"></div>
           <div class="radar-layers"></div>
+          <canvas class="country-mask" aria-hidden="true"></canvas>
+          <div class="map-timestamp" aria-live="polite">--</div>
+          <div class="watermark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.22 4.22l2.12 2.12m11.32 11.32 2.12 2.12m0-15.56-2.12 2.12M6.34 17.66l-2.12 2.12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span>időkép</span>
+          </div>
           <div class="map-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
         </div>
         <div class="controls">
@@ -304,20 +409,44 @@ class IdokepRadarCard extends HTMLElement {
         }).format(date);
   }
 
+  _formatTimestamp(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? "--"
+      : new Intl.DateTimeFormat("hu-HU", {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Europe/Budapest",
+        }).format(date);
+  }
+
   _play() {
     const frames = this._currentFrames();
     if (frames.length < 2) return;
     this._playing = true;
     this._updateControls();
-    this._timer = window.setInterval(() => {
-      this._frameIndex = (this._frameIndex + 1) % this._currentFrames().length;
-      this._showFrame();
-    }, 650);
+    this._advancePlayback();
+  }
+
+  async _advancePlayback() {
+    if (!this._playing) return;
+    this._frameIndex = (this._frameIndex + 1) % this._currentFrames().length;
+    this._updateControls();
+    const rendered = await this._showFrame();
+    if (!this._playing) return;
+    if (!rendered) {
+      this._stop();
+      return;
+    }
+    this._timer = window.setTimeout(() => this._advancePlayback(), 650);
   }
 
   _stop() {
     this._playing = false;
-    if (this._timer) window.clearInterval(this._timer);
+    if (this._timer) window.clearTimeout(this._timer);
     this._timer = null;
     this._updateControls();
   }
@@ -361,8 +490,34 @@ class IdokepRadarCard extends HTMLElement {
   _viewOrigin() {
     const width = this._map?.clientWidth || 900;
     const height = this._map?.clientHeight || 440;
-    const center = this._worldPixel(19.2, 47.3, 6);
+    const center = this._worldPixel(19.2, 47.3, RADAR_ZOOM);
     return { x: center.x - width / 2, y: center.y - height / 2, width, height };
+  }
+
+  _needsEuGrid() {
+    if (!this._map || !this._data?.grids?.ce) return false;
+    const origin = this._viewOrigin();
+    const north = this._worldPixelToGeo(origin.x, origin.y);
+    const south = this._worldPixelToGeo(
+      origin.x + origin.width,
+      origin.y + origin.height,
+    );
+    const coordinates = this._data.grids.ce.coordinates;
+    return (
+      north.longitude < coordinates[0][0] ||
+      south.longitude > coordinates[1][0] ||
+      north.latitude > coordinates[0][1] ||
+      south.latitude < coordinates[2][1]
+    );
+  }
+
+  _worldPixelToGeo(x, y) {
+    const scale = 256 * 2 ** RADAR_ZOOM;
+    const n = Math.PI - (2 * Math.PI * y) / scale;
+    return {
+      longitude: (x / scale) * 360 - 180,
+      latitude: (180 / Math.PI) * Math.atan(Math.sinh(n)),
+    };
   }
 
   _renderBaseTiles() {
@@ -371,7 +526,7 @@ class IdokepRadarCard extends HTMLElement {
     if (!base) return;
     base.replaceChildren();
     const origin = this._viewOrigin();
-    const zoom = 6;
+    const zoom = RADAR_ZOOM;
     const firstX = Math.floor(origin.x / 256);
     const lastX = Math.floor((origin.x + origin.width) / 256);
     const firstY = Math.floor(origin.y / 256);
@@ -392,19 +547,60 @@ class IdokepRadarCard extends HTMLElement {
   _positionLayers() {
     if (!this._map || !this._data) return;
     const origin = this._viewOrigin();
-    const layer = this.shadowRoot.querySelector(".radar-layers");
-    if (!layer) return;
-    for (const img of layer.querySelectorAll("img")) {
+    const layers = this.shadowRoot.querySelectorAll(
+      ".coverage-layers, .radar-layers",
+    );
+    if (!layers.length) return;
+    for (const img of [...layers].flatMap((layer) =>
+      [...layer.querySelectorAll("img")],
+    )) {
       const grid = this._data.grids[img.dataset.grid];
       const coordinates = grid?.coordinates;
       if (!coordinates || coordinates.length < 4) continue;
-      const northWest = this._worldPixel(coordinates[0][0], coordinates[0][1], 6);
-      const southEast = this._worldPixel(coordinates[2][0], coordinates[2][1], 6);
+      const northWest = this._worldPixel(
+        coordinates[0][0],
+        coordinates[0][1],
+        RADAR_ZOOM,
+      );
+      const southEast = this._worldPixel(
+        coordinates[2][0],
+        coordinates[2][1],
+        RADAR_ZOOM,
+      );
       img.style.left = `${northWest.x - origin.x}px`;
       img.style.top = `${northWest.y - origin.y}px`;
       img.style.width = `${southEast.x - northWest.x}px`;
       img.style.height = `${southEast.y - northWest.y}px`;
     }
+    this._drawCountryMask();
+  }
+
+  _drawCountryMask() {
+    const canvas = this.shadowRoot.querySelector(".country-mask");
+    const width = this._map?.clientWidth || 0;
+    const height = this._map?.clientHeight || 0;
+    if (!canvas || !width || !height) return;
+    const pixelRatio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    const context = canvas.getContext("2d");
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    if (!this._countryRings) return;
+    context.fillStyle = "rgba(0, 0, 0, 0.3)";
+    const origin = this._viewOrigin();
+    context.beginPath();
+    this._countryRings.forEach((ring) => {
+      ring.forEach(([longitude, latitude], index) => {
+        const point = this._worldPixel(longitude, latitude, RADAR_ZOOM);
+        const x = point.x - origin.x;
+        const y = point.y - origin.y;
+        if (index === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      });
+      context.closePath();
+    });
+    context.fill("evenodd");
   }
 }
 
