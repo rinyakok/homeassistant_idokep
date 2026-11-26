@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
@@ -22,6 +23,13 @@ from .const import (
     weather_unique_id,
 )
 from .coordinator import WeatherUpdateCoordinator
+from .radar import (
+    DATA_RADAR,
+    RadarCardResourceView,
+    RadarDataCoordinator,
+    RadarIndexView,
+    RadarTileView,
+)
 
 _LOGGER = logging.getLogger(__name__)
 DATA_RUNTIME = f"{DOMAIN}_runtime"
@@ -34,6 +42,15 @@ class IdokepData:
     coordinator: WeatherUpdateCoordinator
 
 
+@dataclass
+class RadarRuntime:
+    """Runtime state shared by all weather config entries."""
+
+    coordinator: RadarDataCoordinator
+    unsubscribe: Callable[[], None]
+    entry_ids: set[str]
+
+
 IdokepConfigEntry = ConfigEntry
 
 
@@ -42,12 +59,29 @@ def get_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> IdokepData:
     return hass.data[DATA_RUNTIME][entry.entry_id]
 
 
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register authenticated radar API endpoints for the Lovelace card."""
+    hass.http.register_view(RadarIndexView())
+    hass.http.register_view(RadarCardResourceView())
+    hass.http.register_view(RadarTileView())
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bool:
     """Set up one Időkép location."""
     coordinator = WeatherUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DATA_RUNTIME, {})[entry.entry_id] = IdokepData(coordinator)
+    radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)
+    if radar_runtime is None:
+        radar_coordinator = RadarDataCoordinator(hass)
+        unsubscribe = radar_coordinator.async_add_listener(lambda: None)
+        radar_runtime = RadarRuntime(radar_coordinator, unsubscribe, set())
+        hass.data[DATA_RADAR] = radar_runtime
+        hass.async_create_task(radar_coordinator.async_refresh())
+    radar_runtime.entry_ids.add(entry.entry_id)
+
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -64,6 +98,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> b
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         hass.data[DATA_RUNTIME].pop(entry.entry_id, None)
+        radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)
+        if radar_runtime is not None:
+            radar_runtime.entry_ids.discard(entry.entry_id)
+            if not radar_runtime.entry_ids:
+                radar_runtime.unsubscribe()
+                hass.data.pop(DATA_RADAR, None)
     return unloaded
 
 
