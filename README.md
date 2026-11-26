@@ -94,6 +94,18 @@ Both use the `idokep` domain, so only one can be installed.
 
 Current temperature, condition, sunrise/sunset, resolved place name, hourly/daily forecasts and coloured alerts use the Időkép Android app's API. The short text forecast is temporarily disabled, but its entity is retained for compatibility. The API provides up to 21 daily forecasts and does not provide daily precipitation amounts. Changes to the API can affect the relevant data; problems are logged. 🐞 Please report missing sky mappings or other problems in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
 
+### Radar data for custom Lovelace cards
+
+The integration exposes the cached, normalized Időkép radar index at the authenticated `GET /api/idokep/radar` endpoint. Radar images and WebP tiles in that response are rewritten to the authenticated same-origin `GET /api/idokep/radar/tile?path=...` proxy, so the included custom card can display them without making cross-origin requests. The index refreshes every five minutes. The card resource is served by the integration and can be added to a dashboard as described below.
+
+After adding an Időkép location, add the card resource under **Settings → Dashboards → Resources** as a **JavaScript module** with URL `/idokep/idokep-radar-card.js`. Then add this card to a dashboard:
+
+```yaml
+type: custom:idokep-radar
+```
+
+The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map; the card includes map attribution and an Időkép data-provider link.
+
 ---
 
 <a id="magyar"></a>
@@ -451,6 +463,18 @@ Ha valami mégsem jelenik meg, nézd meg a **Beállítások → Rendszer → Nap
 - 💧 **Páratartalom, légnyomás és aktuális szél nincs.** Napi csapadékmennyiség sem érkezik az API-ból; az órás előrejelzésben csapadék és csapadékesély van.
 - 💨 **Az órás szélsebességet és -irányt az API adja.**
 - ⚠️ **Színes riasztások:** ezeket a `current_weather` API `alert.now` és `alert.today` mezőiből olvassa az integráció.
+
+### Radarkép adatok egyéni Lovelace-kártyához
+
+Az integráció az Időkép normalizált, cache-elt radarindexét a hitelesítést igénylő `GET /api/idokep/radar` végponton teszi elérhetővé. A válaszban található radar-kép- és WebP-csempe URL-eket az integráció ugyanazon hitelesített HA-végpontra írja át: `GET /api/idokep/radar/tile?path=...`. Az index ötpercenként frissül. Az integráció a Lovelace-kártya JavaScript-erőforrását is kiszolgálja; az erőforrást egyszer hozzá kell adni az irányítópulthoz.
+
+A kártya használatához először adj hozzá egy Időkép-helyszínt. Ezután a **Beállítások → Irányítópultok → Erőforrások** oldalon adj hozzá egy **JavaScript-modul** erőforrást `/idokep/idokep-radar-card.js` URL-lel. Az irányítópulthoz ezt a kártyát add hozzá:
+
+```yaml
+type: custom:idokep-radar
+```
+
+A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép OpenStreetMap, a kártya feltünteti a térképadat és a radarinformáció szolgáltatóját is.
 
 <a id="gyik"></a>
 

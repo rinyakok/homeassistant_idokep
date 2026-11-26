@@ -1,76 +1,158 @@
-"""Tests for Időkép radar image handling."""
+"""Tests for the Időkép radar backend."""
 
 from __future__ import annotations
 
-from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from homeassistant.util import dt as dt_util
+from aiohttp import web
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.idokep.camera import IdokepRadarCamera
+from custom_components.idokep import radar
 from custom_components.idokep.radar import (
-    RadarDataError,
-    RadarFrame,
-    RadarUpdateCoordinator,
-    extract_radar_image_url,
+    DATA_RADAR,
+    RADAR_TILE_API_PATH,
+    RadarCardResourceView,
+    RadarDataCoordinator,
+    RadarIndexView,
+    RadarTileView,
+    _is_radar_asset_path,
+    _process_radar_index,
 )
 
-from .conftest import FakeClientSession
 
-
-def test_extract_radar_image_url() -> None:
-    """Read the JPEG URL from the radar page metadata."""
-    page = (
-        '<meta property="og:image" '
-        'content="https://www.idokep.hu/radar/radar0.jpg?123">'
-    )
-    assert extract_radar_image_url(page) == "https://www.idokep.hu/radar/radar0.jpg?123"
-
-
-def test_reject_external_radar_image_url() -> None:
-    """Do not fetch an image hosted outside idokep.hu."""
-    with pytest.raises(RadarDataError):
-        extract_radar_image_url(
-            '<meta property="og:image" content="https://example.com/image.jpg">'
-        )
-
-
-async def test_radar_history_keeps_only_last_hour(
-    hass, fake_idokep: FakeClientSession
+def test_process_radar_index_rewrites_assets_for_home_assistant(
+    fake_idokep,
 ) -> None:
-    """Drop expired frames while adding a newly fetched JPEG."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    """Image and tile URLs use the authenticated Home Assistant proxy."""
+    data = _process_radar_index(fake_idokep.radar_api_response)
 
-    entry = MockConfigEntry(
-        domain="idokep",
-        title="Időkép radar",
-        data={"radar_config_entry": True},
-        unique_id="idokep-radar",
-        version=2,
+    frame = data["frames"][0]
+    assert frame["ce"] == (f"{RADAR_TILE_API_PATH}?path=/radar/eu/ce_202611181350.png")
+    assert frame["tiles"]["ce"] == (
+        f"{RADAR_TILE_API_PATH}?path=/radar/eu/t2/202611181350/ce/{{z}}/{{x}}/{{y}}.webp"
     )
-    entry.add_to_hass(hass)
-    coordinator = RadarUpdateCoordinator(hass, entry)
-    now = dt_util.utcnow()
-    coordinator.data = (
-        RadarFrame(now - timedelta(hours=2), b"\xff\xd8old"),
-        RadarFrame(now - timedelta(minutes=55), b"\xff\xd8recent"),
+    assert data["forecast"][0]["time"] == "2026-11-18T13:55:00Z"
+    assert data["coverage"]["eu"] == (
+        f"{RADAR_TILE_API_PATH}?path=/radar/eu/coverage_eu.png"
     )
-    fake_idokep.radar_image = b"\xff\xd8new"
-
-    frames = await coordinator._async_update_data()
-
-    assert [frame.image for frame in frames] == [b"\xff\xd8recent", b"\xff\xd8new"]
+    assert data["tiles"]["ce"]["maxzoom"] == 7
 
 
-async def test_radar_camera_cycles_through_frames() -> None:
-    """Return buffered frames in order and restart at the oldest frame."""
-    frames = (
-        RadarFrame(dt_util.utcnow(), b"\xff\xd8first"),
-        RadarFrame(dt_util.utcnow(), b"\xff\xd8second"),
+def test_process_radar_index_rejects_invalid_structure() -> None:
+    """An unusable upstream response becomes an explicit update failure."""
+    with pytest.raises(UpdateFailed, match="unsupported structure"):
+        _process_radar_index({"version": 2, "frames": []})
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/radar/eu/ce_frame.png",
+        "/radar/eu/tiles/{z}/{x}/{y}.webp",
+    ],
+)
+def test_radar_asset_paths_allow_expected_static_assets(path: str) -> None:
+    """The proxy permits image assets and tile templates under the radar path."""
+    assert _is_radar_asset_path(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "https://example.com/image.png",
+        "/radar/eu/../private.png",
+        "/radar/eu/../../api/config",
+        "/api/config",
+        "/radar/eu/script.js",
+    ],
+)
+def test_radar_asset_paths_reject_other_resources(path: str) -> None:
+    """The proxy cannot be used to fetch arbitrary URLs or non-image content."""
+    assert not _is_radar_asset_path(path)
+
+
+async def test_radar_coordinator_fetches_and_normalizes_index(
+    hass, fake_idokep
+) -> None:
+    """The coordinator fetches and caches the processed radar index."""
+    coordinator = RadarDataCoordinator(hass)
+    await coordinator.async_refresh()
+
+    assert coordinator.data is not None
+    assert coordinator.data["generated"] == "2026-11-18T13:55:00Z"
+    assert fake_idokep.requested == ["https://www.idokep.hu/radar/eu/frames.json"]
+
+
+async def test_radar_index_view_returns_service_unavailable_without_data() -> None:
+    """The API view reports its cache state explicitly before first refresh."""
+    request = SimpleNamespace(app={"hass": SimpleNamespace(data={})})
+
+    response = await RadarIndexView().get(request)
+
+    assert response.status == 503
+
+
+async def test_radar_index_view_returns_cached_coordinator_data(hass) -> None:
+    """The authenticated API view reads the shared radar coordinator."""
+    coordinator = RadarDataCoordinator(hass)
+    coordinator.data = {"frames": [{"time": "2026-11-18T13:50:00Z"}]}
+    request = SimpleNamespace(
+        app={
+            "hass": SimpleNamespace(
+                data={DATA_RADAR: SimpleNamespace(coordinator=coordinator)}
+            )
+        }
     )
-    camera = IdokepRadarCamera(SimpleNamespace(data=frames))
 
-    assert await camera.async_camera_image() == b"\xff\xd8first"
-    assert await camera.async_camera_image() == b"\xff\xd8second"
-    assert await camera.async_camera_image() == b"\xff\xd8first"
+    response = await RadarIndexView().get(request)
+
+    assert response.status == 200
+    assert b"2026-11-18T13:50:00Z" in response.body
+
+
+async def test_radar_card_resource_is_served() -> None:
+    """The JavaScript card is available as a Lovelace resource."""
+    response = await RadarCardResourceView().get(SimpleNamespace())
+
+    assert response.status == 200
+    assert response.content_type in ("text/javascript", "application/javascript")
+
+
+async def test_radar_tile_view_proxies_image_from_fixed_upstream(monkeypatch) -> None:
+    """The tile view returns image bytes and never accepts a caller host."""
+    expected_url = "https://www.idokep.hu/radar/eu/frame.png"
+
+    class ImageResponse:
+        headers = {"Content-Type": "image/png"}
+        content_length = 4
+
+        def raise_for_status(self) -> None:
+            return None
+
+        async def read(self) -> bytes:
+            return b"PNG!"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc) -> None:
+            return None
+
+    class ImageSession:
+        def get(self, url: str, timeout=None) -> ImageResponse:
+            assert url == expected_url
+            return ImageResponse()
+
+    monkeypatch.setattr(radar, "async_get_clientsession", lambda hass: ImageSession())
+    request = SimpleNamespace(
+        query={"path": "/radar/eu/frame.png"},
+        app={"hass": object()},
+    )
+
+    response = await RadarTileView().get(request)
+
+    assert isinstance(response, web.Response)
+    assert response.status == 200
+    assert response.content_type == "image/png"
+    assert response.body == b"PNG!"

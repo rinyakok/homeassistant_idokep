@@ -117,6 +117,55 @@ def _current_weather_api_response() -> dict:
     }
 
 
+def _radar_api_response() -> dict:
+    """Return a small radar index with observed and forecast frames."""
+    ce_bounds = [[12.0, 51.0], [26.0, 51.0], [26.0, 43.0], [12.0, 43.0]]
+    eu_bounds = [[-28.0, 73.0], [36.0, 73.0], [36.0, 34.0], [-28.0, 34.0]]
+    return {
+        "version": 1,
+        "generated": "2026-11-18T13:55:00Z",
+        "step_minutes": 5,
+        "grids": {
+            "ce": {"coordinates": ce_bounds, "width": 2140, "height": 1756},
+            "eu": {"coordinates": eu_bounds, "width": 2375, "height": 2700},
+        },
+        "coverage": {
+            "ce": "/radar/eu/coverage_ce.png",
+            "eu": "/radar/eu/coverage_eu.png",
+        },
+        "frames": [
+            {
+                "time": "2026-11-18T13:50:00Z",
+                "ce": "/radar/eu/ce_202611181350.png",
+                "eu": "/radar/eu/eu_202611181350.png",
+                "tiles": {
+                    "ce": "/radar/eu/t2/202611181350/ce/{z}/{x}/{y}.webp",
+                    "eu": "/radar/eu/t2/202611181350/eu/{z}/{x}/{y}.webp",
+                },
+                "opera": "obs",
+                "hu": True,
+            }
+        ],
+        "forecast": [
+            {
+                "time": "2026-11-18T13:55:00Z",
+                "ce": "/radar/eu/fc_ce_202611181350_01.png",
+                "eu": "/radar/eu/fc_eu_202611181350_01.png",
+            }
+        ],
+        "tiles": {
+            "tile_size": 512,
+            "ce": {"minzoom": 4, "maxzoom": 7, "bounds": [12, 43, 26, 51]},
+            "eu": {"minzoom": 3, "maxzoom": 4, "bounds": [-28, 34, 36, 73]},
+            "coverage": {
+                "ce": "/radar/eu/t2/cov/ce/{z}/{x}/{y}.webp",
+                "eu": "/radar/eu/t2/cov/eu/{z}/{x}/{y}.webp",
+            },
+        },
+        "attribution": "HungaroMet; EUMETNET OPERA (CC BY 4.0)",
+    }
+
+
 class FakeResponse:
     """Minimal stand-in for an aiohttp response."""
 
@@ -151,12 +200,15 @@ class FakeClientSession:
         self.current_api_error: Exception | None = None
         self.current_api_response = _current_weather_api_response()
         self.api_response = _weather_api_response()
+        self.radar_api_response = _radar_api_response()
 
     def get(self, url: str, headers=None, timeout=None) -> FakeResponse:
         self.requested.append(url)
         self.headers.append(headers)
         if self.error is not None:
             raise self.error
+        if "/radar/eu/frames.json" in url:
+            return FakeResponse(json.dumps(self.radar_api_response))
         if "/api/current_weather/" in url:
             if self.current_api_error is not None:
                 raise self.current_api_error
@@ -185,7 +237,7 @@ def enable_custom_integrations(enable_custom_integrations):
 def fake_idokep(monkeypatch) -> FakeClientSession:
     """Answer Időkép API requests with synthetic responses."""
     session = FakeClientSession()
-    for module in ("coordinator", "config_flow"):
+    for module in ("coordinator", "config_flow", "radar"):
         monkeypatch.setattr(
             f"custom_components.idokep.{module}.async_get_clientsession",
             lambda hass: session,
