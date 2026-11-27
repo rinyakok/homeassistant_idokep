@@ -6,7 +6,6 @@ import logging
 import math
 import re
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
-from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import quote
 
@@ -41,7 +40,6 @@ from .const import (
     ATTR_API_SHORT_FORECAST,
     ATTR_API_SUNRISE,
     ATTR_API_SUNSET,
-    BASE_IDOKEP_URL,
     CONF_FORECAST_DAYS,
     CONF_LOCATION,
     CONF_LOCATION_COORDINATES,
@@ -213,46 +211,8 @@ def _parse_api_location(payload: dict[str, Any]) -> str | None:
     return city.strip() or None
 
 
-class _LocationMetadataParser(HTMLParser):
-    """Extract the location coordinates exposed in Időkép's city-page metadata."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.coordinates: tuple[float, float] | None = None
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag.lower() != "meta":
-            return
-        metadata = {key.lower(): value for key, value in attrs if value is not None}
-        name = metadata.get("name", "").casefold()
-        if name not in ("geo.position", "icbm"):
-            return
-        content = metadata.get("content", "")
-        values = re.split(r"[;,\s]+", content.strip())
-        if len(values) < 2:
-            return
-        try:
-            latitude, longitude = float(values[0]), float(values[1])
-        except ValueError:
-            return
-        if (
-            math.isfinite(latitude)
-            and math.isfinite(longitude)
-            and -90 <= latitude <= 90
-            and -180 <= longitude <= 180
-        ):
-            self.coordinates = (latitude, longitude)
-
-
-def _parse_location_coordinates(page: str) -> tuple[float, float] | None:
-    """Parse latitude and longitude from Időkép's city-page geo metadata."""
-    parser = _LocationMetadataParser()
-    parser.feed(page)
-    return parser.coordinates
-
-
 def _parse_stored_location_coordinates(value: Any) -> tuple[float, float] | None:
-    """Validate coordinates loaded from a config entry."""
+    """Validate coordinates returned by Időkép or loaded from a config entry."""
     if not isinstance(value, (list, tuple)) or len(value) != 2:
         return None
     latitude, longitude = value
@@ -274,18 +234,36 @@ def _parse_stored_location_coordinates(value: Any) -> tuple[float, float] | None
     return latitude, longitude
 
 
+def _parse_api_location_coordinates(
+    payload: dict[str, Any],
+) -> tuple[float, float] | None:
+    """Extract and validate coordinates from the Időkép city API response."""
+    city = payload.get("city")
+    if not isinstance(city, dict):
+        return None
+    return _parse_stored_location_coordinates(
+        (city.get("latitude"), city.get("longitude"))
+    )
+
+
 async def async_fetch_location_coordinates(
     session: aiohttp.ClientSession,
     location: str,
     request_headers: dict | None,
 ) -> tuple[float, float] | None:
-    """Fetch coordinates for an Időkép location from its page metadata."""
-    url = f"{BASE_IDOKEP_URL}/idojaras/{quote(location, safe='')}"
-    async with session.get(
-        url, headers=request_headers, timeout=REQUEST_TIMEOUT
+    """Fetch coordinates for an Időkép location from its city API."""
+    url = f"{IDOKEP_API_BASE_URL}/city/"
+    async with session.post(
+        url,
+        json={"city": location},
+        headers=request_headers,
+        timeout=REQUEST_TIMEOUT,
     ) as response:
         response.raise_for_status()
-        return _parse_location_coordinates(await response.text())
+        payload = await response.json()
+    if not isinstance(payload, dict):
+        return None
+    return _parse_api_location_coordinates(payload)
 
 
 def _is_night(

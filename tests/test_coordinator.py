@@ -39,23 +39,19 @@ VALID_CONDITIONS = {
 
 
 @pytest.mark.parametrize(
-    ("page", "expected"),
+    ("payload", "expected"),
     [
-        (
-            '<meta name="geo.position" content="47.3773;18.9215">',
-            (47.3773, 18.9215),
-        ),
-        (
-            '<META NAME="ICBM" CONTENT="47.3773, 18.9215">',
-            (47.3773, 18.9215),
-        ),
-        ('<meta name="geo.position" content="91;18">', None),
-        ('<meta name="geo.position" content="unknown">', None),
+        ({"city": {"latitude": 47.3773, "longitude": 18.9215}}, (47.3773, 18.9215)),
+        ({"city": {"latitude": 91, "longitude": 18}}, None),
+        ({"city": {"latitude": "unknown", "longitude": 18}}, None),
+        ({"city": {"latitude": True, "longitude": 18}}, None),
+        ({"city": None}, None),
+        ({"error": {"message": "Unknown city"}}, None),
     ],
 )
-def test_parse_location_coordinates(page, expected) -> None:
-    """Valid Időkép geo metadata is parsed; invalid values are ignored."""
-    assert coordinator._parse_location_coordinates(page) == expected
+def test_parse_api_location_coordinates(payload, expected) -> None:
+    """Valid coordinates from the Időkép city API are accepted."""
+    assert coordinator._parse_api_location_coordinates(payload) == expected
 
 
 async def _fetch(session: FakeClientSession, local_tz=BUDAPEST) -> dict:
