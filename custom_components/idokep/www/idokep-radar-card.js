@@ -1,4 +1,10 @@
-const RADAR_ZOOM = 7;
+const DEFAULT_RADAR_ZOOM = 7;
+const IDOKEP_RADAR_BOUNDS = {
+  west: 16.11,
+  south: 45.74,
+  east: 22.9,
+  north: 48.59,
+};
 const RADAR_COUNTRY_MASK_URL =
   "/api/idokep/radar/tile?path=%2Fassets%2Fradarterkep%2Fhungary-inverse.geojson";
 
@@ -23,10 +29,21 @@ class IdokepRadarCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (config && Object.keys(config).length) {
-      throw new Error("The Időkép radar card does not need configuration.");
+    const unknownOptions = Object.keys(config || {}).filter(
+      (key) => key !== "view" && key !== "type",
+    );
+    if (unknownOptions.length) {
+      throw new Error(
+        `Unsupported Időkép radar card option(s): ${unknownOptions.join(", ")}.`,
+      );
     }
-    this._config = config || {};
+    const view = config?.view || "default";
+    if (view !== "default" && view !== "idokep") {
+      throw new Error(
+        `Unsupported Időkép radar view "${view}". Use "default" or "idokep".`,
+      );
+    }
+    this._config = { view };
     this._render();
   }
 
@@ -490,17 +507,44 @@ class IdokepRadarCard extends HTMLElement {
   _viewOrigin() {
     const width = this._map?.clientWidth || 900;
     const height = this._map?.clientHeight || 440;
-    const center = this._worldPixel(19.2, 47.3, RADAR_ZOOM);
-    return { x: center.x - width / 2, y: center.y - height / 2, width, height };
+    let zoom = DEFAULT_RADAR_ZOOM;
+    let center = this._worldPixel(19.2, 47.3, zoom);
+    if (this._config?.view === "idokep") {
+      const { west, south, east, north } = IDOKEP_RADAR_BOUNDS;
+      const northWest = this._worldPixel(west, north, 0);
+      const southEast = this._worldPixel(east, south, 0);
+      const padding = 10;
+      zoom = Math.max(
+        0,
+        Math.min(
+          19,
+          Math.log2((width - padding * 2) / (southEast.x - northWest.x)),
+          Math.log2((height - padding * 2) / (southEast.y - northWest.y)),
+        ),
+      );
+      const scale = 2 ** zoom;
+      center = {
+        x: ((northWest.x + southEast.x) / 2) * scale,
+        y: ((northWest.y + southEast.y) / 2) * scale,
+      };
+    }
+    return {
+      x: center.x - width / 2,
+      y: center.y - height / 2,
+      width,
+      height,
+      zoom,
+    };
   }
 
   _needsEuGrid() {
     if (!this._map || !this._data?.grids?.ce) return false;
     const origin = this._viewOrigin();
-    const north = this._worldPixelToGeo(origin.x, origin.y);
+    const north = this._worldPixelToGeo(origin.x, origin.y, origin.zoom);
     const south = this._worldPixelToGeo(
       origin.x + origin.width,
       origin.y + origin.height,
+      origin.zoom,
     );
     const coordinates = this._data.grids.ce.coordinates;
     return (
@@ -511,8 +555,8 @@ class IdokepRadarCard extends HTMLElement {
     );
   }
 
-  _worldPixelToGeo(x, y) {
-    const scale = 256 * 2 ** RADAR_ZOOM;
+  _worldPixelToGeo(x, y, zoom) {
+    const scale = 256 * 2 ** zoom;
     const n = Math.PI - (2 * Math.PI * y) / scale;
     return {
       longitude: (x / scale) * 360 - 180,
@@ -526,19 +570,23 @@ class IdokepRadarCard extends HTMLElement {
     if (!base) return;
     base.replaceChildren();
     const origin = this._viewOrigin();
-    const zoom = RADAR_ZOOM;
-    const firstX = Math.floor(origin.x / 256);
-    const lastX = Math.floor((origin.x + origin.width) / 256);
-    const firstY = Math.floor(origin.y / 256);
-    const lastY = Math.floor((origin.y + origin.height) / 256);
+    const zoom = origin.zoom;
+    const tileZoom = Math.floor(zoom);
+    const tileScale = 2 ** (zoom - tileZoom);
+    const firstX = Math.floor(origin.x / tileScale / 256);
+    const lastX = Math.floor((origin.x + origin.width) / tileScale / 256);
+    const firstY = Math.floor(origin.y / tileScale / 256);
+    const lastY = Math.floor((origin.y + origin.height) / tileScale / 256);
     for (let tileY = firstY; tileY <= lastY; tileY += 1) {
       for (let tileX = firstX; tileX <= lastX; tileX += 1) {
         const img = document.createElement("img");
         img.alt = "";
         img.loading = "lazy";
-        img.src = `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
-        img.style.left = `${tileX * 256 - origin.x}px`;
-        img.style.top = `${tileY * 256 - origin.y}px`;
+        img.src = `https://tile.openstreetmap.org/${tileZoom}/${tileX}/${tileY}.png`;
+        img.style.width = `${256 * tileScale}px`;
+        img.style.height = `${256 * tileScale}px`;
+        img.style.left = `${tileX * 256 * tileScale - origin.x}px`;
+        img.style.top = `${tileY * 256 * tileScale - origin.y}px`;
         base.append(img);
       }
     }
@@ -547,6 +595,7 @@ class IdokepRadarCard extends HTMLElement {
   _positionLayers() {
     if (!this._map || !this._data) return;
     const origin = this._viewOrigin();
+    const zoom = origin.zoom;
     const layers = this.shadowRoot.querySelectorAll(
       ".coverage-layers, .radar-layers",
     );
@@ -560,12 +609,12 @@ class IdokepRadarCard extends HTMLElement {
       const northWest = this._worldPixel(
         coordinates[0][0],
         coordinates[0][1],
-        RADAR_ZOOM,
+        zoom,
       );
       const southEast = this._worldPixel(
         coordinates[2][0],
         coordinates[2][1],
-        RADAR_ZOOM,
+        zoom,
       );
       img.style.left = `${northWest.x - origin.x}px`;
       img.style.top = `${northWest.y - origin.y}px`;
@@ -592,7 +641,7 @@ class IdokepRadarCard extends HTMLElement {
     context.beginPath();
     this._countryRings.forEach((ring) => {
       ring.forEach(([longitude, latitude], index) => {
-        const point = this._worldPixel(longitude, latitude, RADAR_ZOOM);
+        const point = this._worldPixel(longitude, latitude, origin.zoom);
         const x = point.x - origin.x;
         const y = point.y - origin.y;
         if (index === 0) context.moveTo(x, y);

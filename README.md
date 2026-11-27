@@ -104,6 +104,13 @@ After adding an Időkép location, add the card resource under **Settings → Da
 type: custom:idokep-radar
 ```
 
+The `view` option accepts `default` (the existing fixed view, also the default when omitted) or `idokep` (fit to the same Hungary bounds as Időkép's radar page):
+
+```yaml
+type: custom:idokep-radar
+view: idokep
+```
+
 The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map; the card includes map attribution and an Időkép data-provider link.
 
 ---
@@ -472,6 +479,13 @@ A kártya használatához először adj hozzá egy Időkép-helyszínt. Ezután 
 
 ```yaml
 type: custom:idokep-radar
+```
+
+Alapértelmezés szerint a kártya megtartja a korábbi, fix nézetet. Ha az Időkép radartérképéhez hasonlóan Magyarországra szeretnéd illeszteni a térképet, add meg a `view: idokep` beállítást:
+
+```yaml
+type: custom:idokep-radar
+view: idokep
 ```
 
 A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép OpenStreetMap, a kártya feltünteti a térképadat és a radarinformáció szolgáltatóját is.
