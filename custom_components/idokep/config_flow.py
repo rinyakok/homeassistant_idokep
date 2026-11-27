@@ -125,7 +125,7 @@ class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
                 name,
                 await async_request_headers(self.hass),
             )
-        except (aiohttp.ClientError, TimeoutError, UnicodeError) as err:
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.warning(
                 "Unable to fetch coordinates for Időkép location %r: %s", name, err
             )
