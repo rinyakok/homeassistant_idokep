@@ -23,6 +23,7 @@ class IdokepRadarCard extends HTMLElement {
     this._coverageUrls = new Map();
     this._coverageSignature = "";
     this._countryRings = null;
+    this._countryOutline = null;
     this._boundaryError = "";
     this._resizeObserver = null;
     this._frameRenderId = 0;
@@ -151,8 +152,14 @@ class IdokepRadarCard extends HTMLElement {
         ? feature.geometry.coordinates
         : [],
     );
-    if (!this._countryRings.some((ring) => ring.length > 10)) {
+    this._countryOutline = this._countryRings.reduce(
+      (largest, ring) =>
+        ring.length > (largest?.length || 0) ? ring : largest,
+      null,
+    );
+    if (!this._countryOutline || this._countryOutline.length <= 10) {
       this._countryRings = null;
+      this._countryOutline = null;
       throw new Error("Radar boundary contains no Hungary polygon");
     }
   }
@@ -308,6 +315,7 @@ class IdokepRadarCard extends HTMLElement {
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
     const hasData = Boolean(this._data);
+    const idokepView = this._config?.view === "idokep";
     this.shadowRoot.innerHTML = `
       <style>
         :host { display:block; color:var(--primary-text-color); font-family:var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
@@ -320,7 +328,9 @@ class IdokepRadarCard extends HTMLElement {
         .base, .coverage-layers, .radar-layers { position:absolute; inset:0; overflow:hidden; }
         .base { background:#e8ece8; }
         .base img { position:absolute; width:256px; height:256px; max-width:none; user-select:none; }
+        .map.idokep-view .base img { filter:grayscale(.45) brightness(.98) contrast(.9); }
         .coverage-layers img, .radar-layers img { position:absolute; max-width:none; user-select:none; pointer-events:none; }
+        .country-highlight { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
         .country-mask { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
         .controls { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; padding:12px 16px 8px; }
         button { border:0; border-radius:8px; padding:8px 11px; background:var(--secondary-background-color, #eef2f5); color:var(--primary-text-color); font:inherit; cursor:pointer; }
@@ -338,6 +348,7 @@ class IdokepRadarCard extends HTMLElement {
         .map-timestamp { position:absolute; z-index:3; top:12px; left:12px; padding:5px 8px; border-radius:4px; background:rgba(255,255,255,.88); color:#263238; box-shadow:0 1px 4px rgba(0,0,0,.25); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; pointer-events:none; }
         .watermark { position:absolute; z-index:3; right:12px; bottom:10px; display:flex; align-items:center; gap:4px; color:#fff; font-size:19px; font-weight:700; letter-spacing:-.6px; text-shadow:0 1px 4px rgba(0,0,0,.8); opacity:.9; pointer-events:none; }
         .watermark svg { width:24px; height:24px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
+        .watermark img { display:block; width:106px; height:auto; filter:drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
         @media (max-width:520px) { .map { height:280px; } .controls { gap:7px; padding-left:10px; padding-right:10px; } .mode { padding-bottom:8px; } }
       </style>
       <ha-card>
@@ -346,15 +357,15 @@ class IdokepRadarCard extends HTMLElement {
           <span class="title">${this._t("title")}</span>
           <span class="status radar-status">${hasData ? this._t("observed") : this._t("loading")}</span>
         </div>
-        <div class="map" role="img" aria-label="${this._t("map")}">
+        <div class="map${idokepView ? " idokep-view" : ""}" role="img" aria-label="${this._t("map")}">
           <div class="base"></div>
+          <canvas class="country-highlight" aria-hidden="true"></canvas>
           <div class="coverage-layers"></div>
           <div class="radar-layers"></div>
           <canvas class="country-mask" aria-hidden="true"></canvas>
           <div class="map-timestamp" aria-live="polite">--</div>
           <div class="watermark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.22 4.22l2.12 2.12m11.32 11.32 2.12 2.12m0-15.56-2.12 2.12M6.34 17.66l-2.12 2.12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <span>időkép</span>
+            ${idokepView ? '<img src="https://www.idokep.hu/assets/idokep_wordmark_logo_lockup_revD-no-pad-wht.svg" alt="">' : '<svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.22 4.22l2.12 2.12m11.32 11.32 2.12 2.12m0-15.56-2.12 2.12M6.34 17.66l-2.12 2.12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>időkép</span>'}
           </div>
           <div class="map-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
         </div>
@@ -621,7 +632,38 @@ class IdokepRadarCard extends HTMLElement {
       img.style.width = `${southEast.x - northWest.x}px`;
       img.style.height = `${southEast.y - northWest.y}px`;
     }
+    this._drawCountryHighlight();
     this._drawCountryMask();
+  }
+
+  _drawCountryHighlight() {
+    const canvas = this.shadowRoot.querySelector(".country-highlight");
+    const width = this._map?.clientWidth || 0;
+    const height = this._map?.clientHeight || 0;
+    if (!canvas || !width || !height) return;
+    const pixelRatio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    const context = canvas.getContext("2d");
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    if (this._config?.view !== "idokep" || !this._countryOutline) return;
+
+    const origin = this._viewOrigin();
+    context.beginPath();
+    this._countryOutline.forEach(([longitude, latitude], index) => {
+      const point = this._worldPixel(longitude, latitude, origin.zoom);
+      const x = point.x - origin.x;
+      const y = point.y - origin.y;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.closePath();
+    context.fillStyle = "rgba(236, 255, 252, 0.28)";
+    context.fill();
+    context.strokeStyle = "#2e3c3e";
+    context.lineWidth = 1;
+    context.stroke();
   }
 
   _drawCountryMask() {

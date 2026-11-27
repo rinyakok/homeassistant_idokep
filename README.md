@@ -111,7 +111,7 @@ type: custom:idokep-radar
 view: idokep
 ```
 
-The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map; the card includes map attribution and an Időkép data-provider link.
+The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map; the card includes map attribution and an Időkép data-provider link. The `idokep` view also uses a subdued, highlighted Hungary map and the Időkép wordmark watermark.
 
 ---
 
@@ -488,7 +488,7 @@ type: custom:idokep-radar
 view: idokep
 ```
 
-A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép OpenStreetMap, a kártya feltünteti a térképadat és a radarinformáció szolgáltatóját is.
+A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép OpenStreetMap, a kártya feltünteti a térképadat és a radarinformáció szolgáltatóját is. Az `idokep` nézet visszafogottabb, Magyarországot kiemelő alaptérképet és Időkép-vízjelet használ.
 
 <a id="gyik"></a>
 
