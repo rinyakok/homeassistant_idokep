@@ -58,6 +58,45 @@ Az integráció település-koordináták lekérésére a `POST /city/` végpont
 
 A második állomásútvonalat pontosan az APK annotációja szerint tüntettem fel. Szokatlan, hogy az útvonalban `&user=...&fields=...` szerepel, miközben a két helyettesítő `@Path`, nem pedig `@Query` paraméterként van deklarálva.
 
+Az APK állomásadatokat lekérő kódja ezt a mezőlistát használja:
+
+```text
+hom,p,szelirany,szelero,szellokes,rh,csap1,csap24
+```
+
+Az élő `GET` végpont válasza a település- és állomásmetaadatokat (`helyseg`, `fullnev`, `honlap`, `id`, `cam_jog`), valamint egy `data` tömböt ad. A tömb időbélyeggel ellátott mérési rekordokat tartalmaz; a legfrissebb adat a legnagyobb `timestamp` értékű rekordból olvasható ki.
+
+| API-mező | Jelentés | Példaérték egy visszakapott rekordban | APK-válaszmodell |
+|---|---|---:|---|
+| `hom` | hőmérséklet | `-0.16` | `temperature` |
+| `p` | légnyomás | `1011.79` | `airPressure` |
+| `szelirany` | szélirány | `269` | `windDirection` |
+| `szelero` | szélerő | `2.22222` | A kérés és az élő nyers válasz tartalmazza; a típusos válaszmodellben nincs hozzá külön mező |
+| `szellokes` | széllökés | `4.44444` | A modell `windSpeed` néven képezi le |
+| `rh` | relatív páratartalom | `90.9` | `relativeHumidity` |
+| `csap1` | csapadékintenzitás | `0` | `rainIntensity` |
+| `csap24` | 24 órás csapadék | `9` | `dailyRain` |
+
+A `szellokes` mező `windSpeed` névre térképezése eltérés a mező magyar jelentéséhez képest; a nyers válaszban a `szelero` és a `szellokes` külön értékként szerepel. Az APK-ban nem találtam harmatpont-mezőt sem a kérés mezőlistájában, sem a típusos állomás-válaszmodellben.
+
+Példa egy tényleges mérési rekordra a tesztválaszból (nem feltétlenül a legfrissebb adat):
+
+```json
+{
+  "timestamp": 1795707388,
+  "hom": -0.16,
+  "p": 1011.79,
+  "szelirany": 269,
+  "szelero": 2.22222,
+  "szellokes": 4.44444,
+  "rh": 90.9,
+  "csap1": 0,
+  "csap24": 9
+}
+```
+
+Az APK `WeatherStationDataResponse` típusos modellje leképezi a fenti mezőket a `szelero` kivételével; a nyers API-válaszban azonban a `szelero` is jelen van. A dokumentált modellből a mértékegységek nem állapíthatók meg.
+
 A vízhőmérsékleti kérés dinamikus:
 
 | HTTP | Útvonal | Kérés | Válasz |
