@@ -336,6 +336,8 @@ async def test_weather_extra_attributes(hass: HomeAssistant, fake_idokep) -> Non
     assert attributes["short_forecast"] is None
     assert attributes["precipitation"] == 0.0
     assert attributes["precipitation_probability"] == 0
+    assert attributes["latitude"] == 47.3773
+    assert attributes["longitude"] == 18.9215
 
 
 async def test_connection_sensor_turns_off(hass: HomeAssistant, fake_idokep) -> None:
