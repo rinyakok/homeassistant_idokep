@@ -198,6 +198,7 @@ class FakeClientSession:
         self.error: Exception | None = None
         self.api_error: Exception | None = None
         self.current_api_error: Exception | None = None
+        self.location_page_error: Exception | None = None
         self.current_api_response = _current_weather_api_response()
         self.api_response = _weather_api_response()
         self.radar_api_response = _radar_api_response()
@@ -210,8 +211,16 @@ class FakeClientSession:
         if "/radar/eu/frames.json" in url:
             return FakeResponse(json.dumps(self.radar_api_response))
         if "/idojaras/" in url:
+            if self.location_page_error is not None:
+                raise self.location_page_error
+            location = unquote(url.rsplit("/", 1)[-1])
+            coordinates = (
+                "47.6875;17.6504"
+                if location.casefold() == "győr"
+                else "47.3773;18.9215"
+            )
             return FakeResponse(
-                '<meta name="geo.position" content="47.3773;18.9215">'
+                f'<meta name="geo.position" content="{coordinates}">'
             )
         if "/api/current_weather/" in url:
             if self.current_api_error is not None:

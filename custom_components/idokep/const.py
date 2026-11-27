@@ -15,6 +15,7 @@ DEFAULT_LOCATION = "Budapest"
 # as the FabianGabor/HA-Idokep integration, so its users can switch over.
 CONFIG_FLOW_VERSION = 2
 CONF_LOCATION = "location"
+CONF_LOCATION_COORDINATES = "location_coordinates"
 
 # The Időkép mobile API provides up to 21 daily forecasts.
 CONF_FORECAST_DAYS = "forecast_days"
