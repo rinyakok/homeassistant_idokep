@@ -55,6 +55,7 @@ LEGACY_UNIQUE_ID = "IdokepWeatherUID"
 LEGACY_DEFAULT_TITLE = "IdokepWeather"
 
 ATTR_API_LOCATION = "location"
+ATTR_API_LOCATION_COORDINATES = "location_coordinates"
 ATTR_API_NATIVE_TEMPERATURE = "native_temperature"
 ATTR_API_NATIVE_TEMPERATURE_UNIT = "native_temperature_unit"
 ATTR_API_ALERTS = "alerts"

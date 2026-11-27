@@ -209,6 +209,10 @@ class FakeClientSession:
             raise self.error
         if "/radar/eu/frames.json" in url:
             return FakeResponse(json.dumps(self.radar_api_response))
+        if "/idojaras/" in url:
+            return FakeResponse(
+                '<meta name="geo.position" content="47.3773;18.9215">'
+            )
         if "/api/current_weather/" in url:
             if self.current_api_error is not None:
                 raise self.current_api_error

@@ -31,7 +31,7 @@ class IdokepRadarCard extends HTMLElement {
 
   setConfig(config) {
     const unknownOptions = Object.keys(config || {}).filter(
-      (key) => key !== "view" && key !== "type",
+      (key) => !["entity", "type", "view"].includes(key),
     );
     if (unknownOptions.length) {
       throw new Error(
@@ -44,12 +44,20 @@ class IdokepRadarCard extends HTMLElement {
         `Unsupported Időkép radar view "${view}". Use "default" or "idokep".`,
       );
     }
-    this._config = { view };
+    if (
+      config?.entity !== undefined &&
+      (typeof config.entity !== "string" ||
+        !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(config.entity))
+    ) {
+      throw new Error('The Időkép radar "entity" must be a Home Assistant entity ID.');
+    }
+    this._config = { entity: config?.entity, view };
     this._render();
   }
 
   set hass(hass) {
     this._hass = hass;
+    this._drawLocationMarker();
     if (!this._loaded) {
       this._loaded = true;
       this._refresh();
@@ -180,6 +188,7 @@ class IdokepRadarCard extends HTMLElement {
         noData: "Nem sikerült betölteni a radart.",
         imageError: "A radarkép nem érhető el.",
         boundaryError: "Az országhatár-maszk nem érhető el.",
+        locationMarker: "Beállított település",
       },
       en: {
         title: "Időkép radar",
@@ -194,6 +203,7 @@ class IdokepRadarCard extends HTMLElement {
         noData: "Could not load radar data.",
         imageError: "Radar image is unavailable.",
         boundaryError: "The country boundary mask is unavailable.",
+        locationMarker: "Configured location",
       },
     };
     return strings[language]?.[key] || strings.hu[key] || key;
@@ -332,6 +342,8 @@ class IdokepRadarCard extends HTMLElement {
         .coverage-layers img, .radar-layers img { position:absolute; max-width:none; user-select:none; pointer-events:none; }
         .country-highlight { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
         .country-mask { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+        .location-marker { position:absolute; z-index:4; width:10.5px; height:10.5px; border:1.5px solid #fff; border-radius:50%; background:rgba(3,169,244,.35); box-shadow:0 0 0 1.5px #0288d1, 0 .75px 3.75px rgba(0,0,0,.8); transform:translate(-50%,-50%); pointer-events:none; }
+        .location-marker[hidden] { display:none; }
         .controls { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; padding:12px 16px 8px; }
         button { border:0; border-radius:8px; padding:8px 11px; background:var(--secondary-background-color, #eef2f5); color:var(--primary-text-color); font:inherit; cursor:pointer; }
         button[aria-pressed="true"], .play { background:var(--primary-color, #03a9f4); color:#fff; }
@@ -363,6 +375,7 @@ class IdokepRadarCard extends HTMLElement {
           <div class="coverage-layers"></div>
           <div class="radar-layers"></div>
           <canvas class="country-mask" aria-hidden="true"></canvas>
+          <div class="location-marker" role="img" aria-label="${this._t("locationMarker")}" hidden></div>
           <div class="map-timestamp" aria-live="polite">--</div>
           <div class="watermark" aria-hidden="true">
             ${idokepView ? '<img src="https://www.idokep.hu/assets/idokep_wordmark_logo_lockup_revD-no-pad-wht.svg" alt="">' : '<svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.22 4.22l2.12 2.12m11.32 11.32 2.12 2.12m0-15.56-2.12 2.12M6.34 17.66l-2.12 2.12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>időkép</span>'}
@@ -500,6 +513,7 @@ class IdokepRadarCard extends HTMLElement {
     this._resizeObserver = new ResizeObserver(() => {
       this._renderBaseTiles();
       this._positionLayers();
+      this._drawLocationMarker();
     });
     this._resizeObserver.observe(this._map);
     this._renderBaseTiles();
@@ -634,6 +648,41 @@ class IdokepRadarCard extends HTMLElement {
     }
     this._drawCountryHighlight();
     this._drawCountryMask();
+    this._drawLocationMarker();
+  }
+
+  _drawLocationMarker() {
+    const marker = this.shadowRoot?.querySelector(".location-marker");
+    if (!marker || !this._map) return;
+    const entityId = this._config?.entity;
+    const attributes = entityId
+      ? this._hass?.states?.[entityId]?.attributes
+      : null;
+    const latitude = attributes?.latitude;
+    const longitude = attributes?.longitude;
+    if (
+      typeof latitude !== "number" ||
+      typeof longitude !== "number" ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 ||
+      Math.abs(longitude) > 180
+    ) {
+      marker.hidden = true;
+      return;
+    }
+
+    const origin = this._viewOrigin();
+    const point = this._worldPixel(longitude, latitude, origin.zoom);
+    const x = point.x - origin.x;
+    const y = point.y - origin.y;
+    if (x < 0 || y < 0 || x > origin.width || y > origin.height) {
+      marker.hidden = true;
+      return;
+    }
+    marker.style.left = `${x}px`;
+    marker.style.top = `${y}px`;
+    marker.hidden = false;
   }
 
   _drawCountryHighlight() {
