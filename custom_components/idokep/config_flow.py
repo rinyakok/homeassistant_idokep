@@ -29,6 +29,7 @@ from .const import (
     ATTR_API_LOCATION,
     CONF_FORECAST_DAYS,
     CONF_LOCATION,
+    CONF_LOCATION_COORDINATES,
     CONFIG_FLOW_VERSION,
     DEFAULT_FORECAST_DAYS,
     DOMAIN,
@@ -36,7 +37,12 @@ from .const import (
     entry_unique_id,
     weather_unique_id,
 )
-from .coordinator import BUDAPEST_TZ_NAME, FetchWeatherData, async_request_headers
+from .coordinator import (
+    BUDAPEST_TZ_NAME,
+    FetchWeatherData,
+    async_fetch_location_coordinates,
+    async_request_headers,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,8 +103,13 @@ class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_check(
         self, user_input: dict[str, Any]
-    ) -> tuple[str | None, dict[str, str], dict[str, str]]:
-        """Validate the typed location; return (name, errors, placeholders)."""
+    ) -> tuple[
+        str | None,
+        tuple[float, float] | None,
+        dict[str, str],
+        dict[str, str],
+    ]:
+        """Validate the location and fetch its coordinates."""
         try:
             name = await async_validate_location(
                 self.hass, user_input[CONF_LOCATION].strip()
@@ -106,8 +117,25 @@ class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
         except LocationError as err:
             placeholders = {"shown": err.shown or ""}
             error = "location_fallback" if err.shown else err.error
-            return None, {"base": error}, placeholders
-        return name, {}, {}
+            return None, None, {"base": error}, placeholders
+
+        try:
+            coordinates = await async_fetch_location_coordinates(
+                async_get_clientsession(self.hass),
+                name,
+                await async_request_headers(self.hass),
+            )
+        except (aiohttp.ClientError, TimeoutError, UnicodeError) as err:
+            _LOGGER.warning(
+                "Unable to fetch coordinates for Időkép location %r: %s", name, err
+            )
+            coordinates = None
+        else:
+            if coordinates is None:
+                _LOGGER.warning(
+                    "No valid Időkép coordinates found for location %r", name
+                )
+        return name, coordinates, {}, {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -116,11 +144,21 @@ class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
         if user_input is not None:
-            name, errors, placeholders = await self._async_check(user_input)
+            name, coordinates, errors, placeholders = await self._async_check(
+                user_input
+            )
             if name is not None:
                 await self.async_set_unique_id(entry_unique_id(name))
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(title=name, data={CONF_LOCATION: name})
+                return self.async_create_entry(
+                    title=name,
+                    data={
+                        CONF_LOCATION: name,
+                        CONF_LOCATION_COORDINATES: (
+                            list(coordinates) if coordinates is not None else None
+                        ),
+                    },
+                )
 
         return self.async_show_form(
             step_id="user",
@@ -139,8 +177,21 @@ class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
         placeholders: dict[str, str] = {}
 
         if user_input is not None:
-            name, errors, placeholders = await self._async_check(user_input)
+            name, coordinates, errors, placeholders = await self._async_check(
+                user_input
+            )
             if name is not None:
+                coordinates_data = (
+                    list(coordinates) if coordinates is not None else None
+                )
+                stored_coordinates = entry.data.get(CONF_LOCATION_COORDINATES)
+                if (
+                    coordinates_data is None
+                    and entry_unique_id(name) == entry_unique_id(old_location)
+                    and isinstance(stored_coordinates, (list, tuple))
+                    and len(stored_coordinates) == 2
+                ):
+                    coordinates_data = list(stored_coordinates)
                 new_unique_id = entry_unique_id(name)
                 if new_unique_id != entry.unique_id:
                     await self.async_set_unique_id(new_unique_id)
@@ -150,7 +201,10 @@ class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
                     entry,
                     unique_id=new_unique_id,
                     title=name if entry.title == old_location else entry.title,
-                    data_updates={CONF_LOCATION: name},
+                    data_updates={
+                        CONF_LOCATION: name,
+                        CONF_LOCATION_COORDINATES: coordinates_data,
+                    },
                 )
 
         return self.async_show_form(

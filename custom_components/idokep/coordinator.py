@@ -7,7 +7,6 @@ import math
 import re
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from html.parser import HTMLParser
-from time import monotonic
 from typing import Any
 from urllib.parse import quote
 
@@ -45,6 +44,7 @@ from .const import (
     BASE_IDOKEP_URL,
     CONF_FORECAST_DAYS,
     CONF_LOCATION,
+    CONF_LOCATION_COORDINATES,
     DEFAULT_FORECAST_DAYS,
     DEFAULT_LOCATION,
     DOMAIN,
@@ -251,7 +251,30 @@ def _parse_location_coordinates(page: str) -> tuple[float, float] | None:
     return parser.coordinates
 
 
-async def _fetch_location_coordinates(
+def _parse_stored_location_coordinates(value: Any) -> tuple[float, float] | None:
+    """Validate coordinates loaded from a config entry."""
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        return None
+    latitude, longitude = value
+    if (
+        isinstance(latitude, bool)
+        or isinstance(longitude, bool)
+        or not isinstance(latitude, (int, float))
+        or not isinstance(longitude, (int, float))
+    ):
+        return None
+    latitude, longitude = float(latitude), float(longitude)
+    if (
+        not math.isfinite(latitude)
+        or not math.isfinite(longitude)
+        or not -90 <= latitude <= 90
+        or not -180 <= longitude <= 180
+    ):
+        return None
+    return latitude, longitude
+
+
+async def async_fetch_location_coordinates(
     session: aiohttp.ClientSession,
     location: str,
     request_headers: dict | None,
@@ -673,8 +696,9 @@ class WeatherUpdateCoordinator(DataUpdateCoordinator):
         """Initialize coordinator."""
         self._location: str = entry.data[CONF_LOCATION]
         self._fallback_logged = False
-        self._location_coordinates: tuple[float, float] | None = None
-        self._coordinates_retry_after = 0.0
+        self._location_coordinates = _parse_stored_location_coordinates(
+            entry.data.get(CONF_LOCATION_COORDINATES)
+        )
         self._attr_supported_features = (
             WeatherEntityFeature.FORECAST_DAILY | WeatherEntityFeature.FORECAST_HOURLY
         )
@@ -716,31 +740,6 @@ class WeatherUpdateCoordinator(DataUpdateCoordinator):
             )
         except (aiohttp.ClientError, TimeoutError) as err:
             raise UpdateFailed(f"Error fetching data from idokep.hu: {err}") from err
-
-        if (
-            self._location_coordinates is None
-            and monotonic() >= self._coordinates_retry_after
-        ):
-            try:
-                self._location_coordinates = await _fetch_location_coordinates(
-                    async_get_clientsession(self.hass),
-                    self._location,
-                    self.request_headers,
-                )
-            except (aiohttp.ClientError, TimeoutError, UnicodeError) as err:
-                self._coordinates_retry_after = monotonic() + 3600
-                _LOGGER.warning(
-                    "Unable to fetch coordinates for Időkép location %r: %s",
-                    self._location,
-                    err,
-                )
-            else:
-                if self._location_coordinates is None:
-                    self._coordinates_retry_after = monotonic() + 3600
-                    _LOGGER.warning(
-                        "Időkép page has no valid coordinates for location %r",
-                        self._location,
-                    )
 
         if self._location_coordinates is not None:
             data[ATTR_API_LOCATION_COORDINATES] = self._location_coordinates

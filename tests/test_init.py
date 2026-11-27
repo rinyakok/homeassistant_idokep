@@ -13,7 +13,10 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.idokep import DATA_RUNTIME, get_entry_data
-from custom_components.idokep.const import DOMAIN
+from custom_components.idokep.const import (
+    CONF_LOCATION_COORDINATES,
+    DOMAIN,
+)
 
 from .conftest import FIXTURE_TIME, FakeClientSession
 
@@ -32,11 +35,18 @@ def _device(hass: HomeAssistant, identifier: str) -> dr.DeviceEntry:
     return device
 
 
-def _entry(location: str = "Érd", unique_id: str = "erd") -> MockConfigEntry:
+def _entry(
+    location: str = "Érd",
+    unique_id: str = "erd",
+    coordinates: tuple[float, float] | None = None,
+) -> MockConfigEntry:
+    data = {"location": location}
+    if coordinates is not None:
+        data[CONF_LOCATION_COORDINATES] = list(coordinates)
     return MockConfigEntry(
         domain=DOMAIN,
         title=location,
-        data={"location": location},
+        data=data,
         unique_id=unique_id,
         version=2,
     )
@@ -142,6 +152,19 @@ async def test_entity_settings_survive_reload(hass: HomeAssistant, fake_idokep) 
     )
 
 
+async def test_existing_entry_does_not_fetch_location_page(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """Entries without saved coordinates aren't geocoded during normal setup."""
+    entry = await _setup(hass)
+    assert not any("/idojaras/" in url for url in fake_idokep.requested)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert not any("/idojaras/" in url for url in fake_idokep.requested)
+
+
 async def test_connection_error_retries_setup(hass: HomeAssistant, fake_idokep) -> None:
     """A network error makes Home Assistant retry later instead of crashing."""
     fake_idokep.error = aiohttp.ClientConnectionError("no network")
@@ -179,8 +202,12 @@ async def test_user_flow_uses_idokep_spelling(hass: HomeAssistant, fake_idokep) 
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Érd"
-    assert result["data"] == {"location": "Érd"}
+    assert result["data"] == {
+        "location": "Érd",
+        CONF_LOCATION_COORDINATES: [47.3773, 18.9215],
+    }
     assert result["result"].unique_id == "erd"
+    assert sum("/idojaras/" in url for url in fake_idokep.requested) == 1
     await hass.async_block_till_done()
     assert hass.states.get("weather.idokep_erd") is not None
 
@@ -223,6 +250,21 @@ async def test_user_flow_cannot_connect(hass: HomeAssistant, fake_idokep) -> Non
     assert result["errors"] == {"base": "cannot_connect"}
 
 
+async def test_user_flow_can_continue_without_location_coordinates(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """Missing location-page coordinates don't prevent weather setup."""
+    fake_idokep.location_page_error = aiohttp.ClientConnectionError("no location page")
+
+    result = await _start_user_flow(hass, "Érd")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {
+        "location": "Érd",
+        CONF_LOCATION_COORDINATES: None,
+    }
+
+
 async def test_user_flow_same_location_twice(hass: HomeAssistant, fake_idokep) -> None:
     """The same place can't be added twice."""
     _entry().add_to_hass(hass)
@@ -254,7 +296,10 @@ async def test_reconfigure_keeps_entity_ids(hass: HomeAssistant, fake_idokep) ->
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data == {"location": "Győr"}
+    assert entry.data == {
+        "location": "Győr",
+        CONF_LOCATION_COORDINATES: [47.6875, 17.6504],
+    }
     assert entry.title == "Győr"
     assert entry.unique_id == "gyor"
     registry = er.async_get(hass)
@@ -262,7 +307,11 @@ async def test_reconfigure_keeps_entity_ids(hass: HomeAssistant, fake_idokep) ->
     assert weather.unique_id == f"{entry.entry_id}_weather_gyor"
     assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 14
     assert hass.states.get("weather.idokep_erd") is not None
-    assert fake_idokep.requested[-1].endswith("/elorejelzes/Győr")
+    assert sum("/idojaras/" in url for url in fake_idokep.requested) == 1
+    assert any(
+        url.endswith("/api/current_weather/Gy%C5%91r/")
+        for url in fake_idokep.requested
+    )
 
 
 async def test_reconfigure_to_existing_location(
@@ -288,6 +337,25 @@ async def test_reconfigure_error_shows_form(hass: HomeAssistant, fake_idokep) ->
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_reconfigure_without_coordinates_clears_previous_city(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """A failed geocode never leaves the previous city's marker coordinates."""
+    entry = await _setup(hass, _entry(coordinates=(47.3773, 18.9215)))
+    fake_idokep.location_page_error = aiohttp.ClientConnectionError("no location page")
+
+    result = await _reconfigure(hass, entry, "Győr")
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {
+        "location": "Győr",
+        CONF_LOCATION_COORDINATES: None,
+    }
+    attributes = hass.states.get("weather.idokep_erd").attributes
+    assert "latitude" not in attributes
+    assert "longitude" not in attributes
 
 
 async def test_reconfigure_same_place_other_spelling(
@@ -330,7 +398,7 @@ async def test_new_sensor_states(hass: HomeAssistant, fake_idokep) -> None:
 
 async def test_weather_extra_attributes(hass: HomeAssistant, fake_idokep) -> None:
     """The short forecast is disabled; current-hour rain values remain."""
-    await _setup(hass)
+    await _setup(hass, _entry(coordinates=(47.3773, 18.9215)))
 
     attributes = hass.states.get("weather.idokep_erd").attributes
     assert attributes["short_forecast"] is None
@@ -338,6 +406,22 @@ async def test_weather_extra_attributes(hass: HomeAssistant, fake_idokep) -> Non
     assert attributes["precipitation_probability"] == 0
     assert attributes["latitude"] == 47.3773
     assert attributes["longitude"] == 18.9215
+
+
+async def test_saved_location_coordinates_survive_reload(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """Stored coordinates are reused after setup without another page request."""
+    entry = await _setup(hass, _entry(coordinates=(47.3773, 18.9215)))
+    assert sum("/idojaras/" in url for url in fake_idokep.requested) == 0
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    attributes = hass.states.get("weather.idokep_erd").attributes
+    assert attributes["latitude"] == 47.3773
+    assert attributes["longitude"] == 18.9215
+    assert sum("/idojaras/" in url for url in fake_idokep.requested) == 0
 
 
 async def test_connection_sensor_turns_off(hass: HomeAssistant, fake_idokep) -> None:

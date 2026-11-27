@@ -113,7 +113,7 @@ view: idokep
 ```
 
 The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map; the card includes map attribution and an Időkép data-provider link. The `idokep` view also uses a subdued, highlighted Hungary map and the Időkép wordmark watermark.
-Set the optional `entity` to an Időkép weather entity to show its configured location on the map. The entity receives latitude and longitude from the Időkép location page; the marker stays hidden if coordinates are unavailable or outside the current map view.
+Set the optional `entity` to an Időkép weather entity to show its configured location on the map. Coordinates are fetched and saved when adding or reconfiguring a location; existing entries need to be reconfigured once to populate them. They are not fetched during normal weather updates or Home Assistant restarts. If the location page has no usable coordinates, the marker remains hidden.
 
 ---
 
@@ -492,7 +492,7 @@ view: idokep
 ```
 
 A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép OpenStreetMap, a kártya feltünteti a térképadat és a radarinformáció szolgáltatóját is. Az `idokep` nézet visszafogottabb, Magyarországot kiemelő alaptérképet és Időkép-vízjelet használ.
-A `entity` beállítással megadható a település Időkép weather entitása (például `weather.idokep_erd`); a kártya az entitás koordinátáinál helyjelölőt jelenít meg. A koordinátát az integráció az Időkép településoldaláról olvassa ki; ha nem érhető el vagy a térképláthatáron kívül van, a jelölő rejtve marad.
+Az `entity` beállítással megadható a település Időkép weather entitása (például `weather.idokep_erd`); a kártya az entitás koordinátáinál helyjelölőt jelenít meg. A koordinátát az integráció a település hozzáadásakor vagy újrakonfigurálásakor olvassa ki és elmenti; a már meglévő bejegyzéseket egyszer újra kell konfigurálni. Normál időjárás-frissítéskor és HA-újraindításkor nem kérdezi le újra. Ha a településoldalról nem olvasható ki koordináta, a jelölő rejtve marad.
 
 <a id="gyik"></a>
 
