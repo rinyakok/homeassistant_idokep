@@ -36,6 +36,12 @@ from .station import StationUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 DATA_RUNTIME = f"{DOMAIN}_runtime"
+OBSOLETE_ALERT_ENTITY_SUFFIXES = (
+    "weather_alert",
+    "alert_yellow",
+    "alert_orange",
+    "alert_red",
+)
 
 
 @dataclass
@@ -71,6 +77,17 @@ def get_entry_data(
     return hass.data[DATA_RUNTIME][entry.entry_id]
 
 
+def _remove_obsolete_alert_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the previous binary alert entities from the entity registry."""
+    registry = er.async_get(hass)
+    obsolete_unique_ids = {
+        f"{entry.entry_id}_{suffix}" for suffix in OBSOLETE_ALERT_ENTITY_SUFFIXES
+    }
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == "binary_sensor" and entity.unique_id in obsolete_unique_ids:
+            registry.async_remove(entity.entity_id)
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register authenticated radar API endpoints for the Lovelace card."""
     hass.http.register_view(RadarIndexView())
@@ -93,6 +110,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bo
 
     coordinator = WeatherUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
+    _remove_obsolete_alert_entities(hass, entry)
 
     hass.data.setdefault(DATA_RUNTIME, {})[entry.entry_id] = IdokepData(coordinator)
     radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)

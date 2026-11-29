@@ -94,7 +94,7 @@ async def _start_station_flow(hass: HomeAssistant, user: str):
 
 
 async def test_entities_of_a_new_location(hass: HomeAssistant, fake_idokep) -> None:
-    """A location gets one device with a weather entity and two sensors."""
+    """A location gets weather, forecast, alert, and binary sensors."""
     entry = await _setup(hass)
     assert entry.state is ConfigEntryState.LOADED
 
@@ -104,9 +104,14 @@ async def test_entities_of_a_new_location(hass: HomeAssistant, fake_idokep) -> N
     assert hass.states.get("sensor.idokep_erd_condition").state == "cloudy"
 
     registry = er.async_get(hass)
-    assert {
+    entities = {
         e.unique_id: e.entity_id
         for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
+    assert {
+        key: value
+        for key, value in entities.items()
+        if not key.startswith(f"{entry.entry_id}_alert_")
     } == {
         f"{entry.entry_id}_temperature": "sensor.idokep_erd_temperature",
         f"{entry.entry_id}_condition": "sensor.idokep_erd_condition",
@@ -119,11 +124,25 @@ async def test_entities_of_a_new_location(hass: HomeAssistant, fake_idokep) -> N
             "binary_sensor.idokep_erd_storm_in_the_next_hour"
         ),
         f"{entry.entry_id}_warning_forecast": "sensor.idokep_erd_warning_forecast",
-        f"{entry.entry_id}_weather_alert": "binary_sensor.idokep_erd_weather_alert",
-        f"{entry.entry_id}_alert_yellow": "binary_sensor.idokep_erd_yellow_alert",
-        f"{entry.entry_id}_alert_orange": "binary_sensor.idokep_erd_orange_alert",
-        f"{entry.entry_id}_alert_red": "binary_sensor.idokep_erd_red_alert",
         f"{entry.entry_id}_weather_erd": "weather.idokep_erd",
+    }
+    assert {
+        key: value
+        for key, value in entities.items()
+        if key.startswith(f"{entry.entry_id}_alert_")
+    } == {
+        f"{entry.entry_id}_alert_{type_code}": (f"sensor.idokep_erd_{name}")
+        for type_code, name in {
+            "zivatar": "zivatar_riasztas",
+            "szel": "szelriasztas",
+            "eso": "esoriasztas",
+            "onoseso": "onos_eso_riasztas",
+            "hofuvas": "hofuvas_riasztas",
+            "ho": "ho_riasztas",
+            "kod": "kodriasztas",
+            "fagy": "fagyriasztas",
+            "meleg": "melegriasztas",
+        }.items()
     }
 
     device = _device(hass, entry.entry_id)
@@ -437,7 +456,7 @@ async def test_reconfigure_keeps_entity_ids(hass: HomeAssistant, fake_idokep) ->
     registry = er.async_get(hass)
     weather = registry.async_get("weather.idokep_erd")
     assert weather.unique_id == f"{entry.entry_id}_weather_gyor"
-    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 14
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 19
     assert hass.states.get("weather.idokep_erd") is not None
     assert sum("/api/city/" in url for url in fake_idokep.requested) == 1
     assert any(
@@ -584,20 +603,25 @@ async def test_warning_forecast_sensor(hass: HomeAssistant, fake_idokep) -> None
 
 
 async def test_alert_sensors_on_a_calm_day(hass: HomeAssistant, fake_idokep) -> None:
-    """Without alerts every alert sensor is off."""
-    await _setup(hass)
+    """Each alert type has an explicit none state and zero numeric levels."""
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    alerts = {
+        entity.unique_id: hass.states.get(entity.entity_id)
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if entity.unique_id.startswith(f"{entry.entry_id}_alert_")
+    }
 
-    for level in ("weather", "yellow", "orange", "red"):
-        assert hass.states.get(f"binary_sensor.idokep_erd_{level}_alert").state == (
-            "off"
-        )
-    assert hass.states.get("binary_sensor.idokep_erd_weather_alert").attributes[
-        "alert_count"
-    ] == (0)
+    assert len(alerts) == 9
+    for state in alerts.values():
+        assert state.state == "none"
+        assert state.attributes["level"] == 0
+        assert state.attributes["now_level"] == 0
+        assert state.attributes["today_level"] == 0
 
 
 async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
-    """API alert sensors map severities and report their forecast periods."""
+    """Each alert sensor exposes its current and today's severity separately."""
     fake_idokep.current_api_response["alert"] = {
         "now": [
             {"type": "szel", "level": 1},
@@ -610,34 +634,49 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
     }
     await _setup(hass)
 
-    alert = hass.states.get("binary_sensor.idokep_erd_weather_alert")
-    assert alert.state == "on"
-    assert alert.attributes["alert_count"] == 3
-    assert alert.attributes["yellow_alerts"] == 1
-    assert alert.attributes["orange_alerts"] == 1
-    assert alert.attributes["red_alerts"] == 1
-    assert alert.attributes["alerts"][0] == {
-        "level": "yellow",
+    wind = hass.states.get("sensor.idokep_erd_szelriasztas")
+    assert wind.state == "yellow"
+    assert wind.attributes == {
         "type": "wind",
         "description": "Szél",
-        "icon_url": None,
+        "level": 1,
+        "now_level": 1,
+        "today_level": 1,
         "periods": ["now", "today"],
     }
 
-    orange = hass.states.get("binary_sensor.idokep_erd_orange_alert")
-    assert orange.state == "on"
-    assert orange.attributes == orange.attributes | {
-        "alert_count": 1,
-        "alerts": [
-            {
-                "type": "thunderstorm",
-                "description": "Zivatar",
-                "icon_url": None,
-                "periods": ["now"],
-            }
-        ],
-    }
-    assert hass.states.get("binary_sensor.idokep_erd_red_alert").state == "on"
+    thunderstorm = hass.states.get("sensor.idokep_erd_zivatar_riasztas")
+    assert thunderstorm.state == "red"
+    assert thunderstorm.attributes["level"] == 3
+    assert thunderstorm.attributes["now_level"] == 2
+    assert thunderstorm.attributes["today_level"] == 3
+
+
+async def test_legacy_alert_binary_entities_are_removed(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """Previously registered alert binaries are deleted during setup."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for suffix in ("weather_alert", "alert_yellow", "alert_orange", "alert_red"):
+        registry.async_get_or_create(
+            "binary_sensor",
+            DOMAIN,
+            f"{entry.entry_id}_{suffix}",
+            config_entry=entry,
+            suggested_object_id=f"idokep_erd_{suffix}",
+        )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert not any(
+        entity.unique_id.endswith(
+            ("_weather_alert", "_alert_yellow", "_alert_orange", "_alert_red")
+        )
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+    )
 
 
 # --- Options -----------------------------------------------------------------

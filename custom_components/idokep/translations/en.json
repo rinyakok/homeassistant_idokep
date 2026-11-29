@@ -80,6 +80,33 @@
       "warning_forecast": {
         "name": "Warning forecast"
       },
+      "alert_zivatar": {
+        "name": "Thunderstorm alert"
+      },
+      "alert_szel": {
+        "name": "Wind alert"
+      },
+      "alert_eso": {
+        "name": "Rain alert"
+      },
+      "alert_onoseso": {
+        "name": "Freezing rain alert"
+      },
+      "alert_hofuvas": {
+        "name": "Blowing snow alert"
+      },
+      "alert_ho": {
+        "name": "Snow alert"
+      },
+      "alert_kod": {
+        "name": "Fog alert"
+      },
+      "alert_fagy": {
+        "name": "Frost alert"
+      },
+      "alert_meleg": {
+        "name": "Heat alert"
+      },
       "station_temperature": {
         "name": "Station temperature"
       },
@@ -111,18 +138,6 @@
       },
       "storm_expected_1h": {
         "name": "Storm in the next hour"
-      },
-      "weather_alert": {
-        "name": "Weather alert"
-      },
-      "alert_yellow": {
-        "name": "Yellow alert"
-      },
-      "alert_orange": {
-        "name": "Orange alert"
-      },
-      "alert_red": {
-        "name": "Red alert"
       }
     }
   },

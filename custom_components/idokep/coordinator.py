@@ -334,13 +334,13 @@ def _parse_api_number(value: Any) -> int | float | None:
     return int(number) if number.is_integer() else number
 
 
-API_ALERT_LEVELS = {1: "yellow", 2: "orange", 3: "red"}
+API_ALERT_LEVELS = {0: "none", 1: "yellow", 2: "orange", 3: "red"}
 API_ALERT_TYPES = {
     "zivatar": ("thunderstorm", "Zivatar"),
     "szel": ("wind", "Szél"),
     "eso": ("rain", "Eső"),
     "onoseso": ("freezing_rain", "Ónos eső"),
-    "hofuvas": ("snow", "Hófúvás"),
+    "hofuvas": ("snowdrift", "Hófúvás"),
     "ho": ("snow", "Hó"),
     "kod": ("fog", "Köd"),
     "fagy": ("frost", "Fagy"),
@@ -349,13 +349,24 @@ API_ALERT_TYPES = {
 _unknown_api_alert_types: set[str] = set()
 
 
-def _parse_api_alerts(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    """Convert current and today's API alerts to deduplicated alert records."""
+def _parse_api_alerts(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Convert current and today's API alerts to per-type severity records."""
     alert_data = payload.get("alert")
     if not isinstance(alert_data, dict):
         raise UpdateFailed("Időkép current weather API response is missing alerts")
 
-    alerts_by_key: dict[tuple[str, int], dict[str, Any]] = {}
+    alerts_by_type = {
+        type_code: {
+            "type": alert_type,
+            "description": description,
+            "level": 0,
+            "severity": "none",
+            "now_level": 0,
+            "today_level": 0,
+            "periods": [],
+        }
+        for type_code, (alert_type, description) in API_ALERT_TYPES.items()
+    }
     for period in ("now", "today"):
         entries = alert_data.get(period)
         if not isinstance(entries, list):
@@ -383,10 +394,8 @@ def _parse_api_alerts(payload: dict[str, Any]) -> list[dict[str, Any]]:
                     raw_level,
                 )
                 continue
-            if raw_level == 0:
-                continue
-            level = API_ALERT_LEVELS.get(raw_level)
-            if level is None:
+            severity = API_ALERT_LEVELS.get(raw_level)
+            if severity is None:
                 _LOGGER.warning(
                     "Ignoring unsupported Időkép alert level %r for type %r",
                     raw_level,
@@ -409,21 +418,25 @@ def _parse_api_alerts(payload: dict[str, Any]) -> list[dict[str, Any]]:
                     type_code,
                 )
 
-            key = (type_code, raw_level)
-            alert = alerts_by_key.setdefault(
-                key,
+            alert = alerts_by_type.setdefault(
+                type_code,
                 {
-                    "level": level,
                     "type": alert_type,
                     "description": description,
-                    "icon_url": None,
+                    "level": 0,
+                    "severity": "none",
+                    "now_level": 0,
+                    "today_level": 0,
                     "periods": [],
                 },
             )
-            if period not in alert["periods"]:
+            alert[f"{period}_level"] = max(alert[f"{period}_level"], raw_level)
+            alert["level"] = max(alert["now_level"], alert["today_level"])
+            alert["severity"] = API_ALERT_LEVELS[alert["level"]]
+            if raw_level > 0 and period not in alert["periods"]:
                 alert["periods"].append(period)
 
-    return list(alerts_by_key.values())
+    return alerts_by_type
 
 
 def _parse_api_icon(value: Any) -> str | None:

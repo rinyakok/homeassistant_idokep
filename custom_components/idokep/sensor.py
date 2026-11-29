@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from . import IdokepConfigEntry, IdokepStationData, get_entry_data
 from .const import (
+    ATTR_API_ALERTS,
     ATTR_API_CONDITION,
     ATTR_API_CONDITION_HU,
     ATTR_API_CURRENT,
@@ -36,7 +37,7 @@ from .const import (
     CONF_STATION_PLACE,
     CONF_STATION_USER,
 )
-from .coordinator import WeatherUpdateCoordinator
+from .coordinator import API_ALERT_TYPES, WeatherUpdateCoordinator
 from .entity import idokep_device_info, idokep_station_device_info
 from .station import StationUpdateCoordinator
 
@@ -113,6 +114,40 @@ SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = (
         value_fn=_today_hazard,
         attributes_fn=lambda data: {"days": data.get(ATTR_API_HAZARDS, [])},
     ),
+)
+
+
+def _alert_state(type_code: str) -> Callable[[dict[str, Any]], StateType]:
+    """Return the severity state for one Időkép alert type."""
+    return lambda data: data[ATTR_API_ALERTS][type_code]["severity"]
+
+
+def _alert_attributes(type_code: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Return current and today's numeric levels for one alert type."""
+
+    def attributes(data: dict[str, Any]) -> dict[str, Any]:
+        alert = data[ATTR_API_ALERTS][type_code]
+        return {
+            "type": alert["type"],
+            "description": alert["description"],
+            "level": alert["level"],
+            "now_level": alert["now_level"],
+            "today_level": alert["today_level"],
+            "periods": alert["periods"],
+        }
+
+    return attributes
+
+
+ALERT_SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = tuple(
+    IdokepSensorEntityDescription(
+        key=f"alert_{type_code}",
+        translation_key=f"alert_{type_code}",
+        icon="mdi:alert-outline",
+        value_fn=_alert_state(type_code),
+        attributes_fn=_alert_attributes(type_code),
+    )
+    for type_code in API_ALERT_TYPES
 )
 
 STATION_SENSOR_TYPES: tuple[IdokepStationSensorEntityDescription, ...] = (
@@ -193,7 +228,8 @@ async def async_setup_entry(
         return
     coordinator = runtime.coordinator
     async_add_entities(
-        IdokepSensor(coordinator, description) for description in SENSOR_TYPES
+        IdokepSensor(coordinator, description)
+        for description in (*SENSOR_TYPES, *ALERT_SENSOR_TYPES)
     )
 
 
