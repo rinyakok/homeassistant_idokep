@@ -37,6 +37,22 @@ _RADAR_ASSET_PATTERN = re.compile(
 _RADAR_TILE_QUERY_SAFE = "/{}"
 
 
+async def _read_limited_response(
+    response: aiohttp.ClientResponse,
+) -> bytes | None:
+    """Read at most the configured asset limit plus one byte."""
+    body = bytearray()
+    while len(body) <= MAX_RADAR_ASSET_BYTES:
+        remaining = MAX_RADAR_ASSET_BYTES + 1 - len(body)
+        chunk = await response.content.read(min(64 * 1024, remaining))
+        if not chunk:
+            return bytes(body)
+        body.extend(chunk)
+        if len(body) > MAX_RADAR_ASSET_BYTES:
+            return None
+    return None
+
+
 def _is_radar_asset_path(path: Any) -> bool:
     """Only permit static radar image paths from the Időkép radar directory."""
     return (
@@ -268,12 +284,12 @@ class RadarTileView(HomeAssistantView):
                     and response.content_length > MAX_RADAR_ASSET_BYTES
                 ):
                     return self.json({"error": "Radar asset is too large"}, 502)
-                body = await response.read()
+                body = await _read_limited_response(response)
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.warning("Unable to fetch Időkép radar asset %s: %s", path, err)
             return self.json({"error": "Unable to fetch radar asset"}, 502)
 
-        if len(body) > MAX_RADAR_ASSET_BYTES:
+        if body is None:
             return self.json({"error": "Radar asset is too large"}, 502)
         return web.Response(
             body=body,
