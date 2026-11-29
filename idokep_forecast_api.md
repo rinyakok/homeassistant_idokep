@@ -64,7 +64,11 @@ Az APK állomásadatokat lekérő kódja ezt a mezőlistát használja:
 hom,p,szelirany,szelero,szellokes,rh,csap1,csap24
 ```
 
+Az integráció állomás-config flow-ja a `POST /station_measurements/` kérést használja `{"user": "<Időkép user>", "fields": "hom"}` body-val az állomás feloldására. A feltárt APK-modell és a kipróbált válasz egyetlen állomásobjektumot ad vissza felhasználónként; a `data` lista mérési idősor, nem állomáslista. A flow az API által talált állomást választólistában jeleníti meg, majd eltárolja a usert és az állomásazonosítót.
+
 Az élő `GET` végpont válasza a település- és állomásmetaadatokat (`helyseg`, `fullnev`, `honlap`, `id`, `cam_jog`), valamint egy `data` tömböt ad. A tömb időbélyeggel ellátott mérési rekordokat tartalmaz; a legfrissebb adat a legnagyobb `timestamp` értékű rekordból olvasható ki.
+
+Az integráció a mentett user azonosítóval 10 percenként kéri le a mezőlistában szereplő mérési adatokat, és a legnagyobb időbélyegű rekord értékeit teszi elérhetővé állomási szenzorokként.
 
 | API-mező | Jelentés | Példaérték egy visszakapott rekordban | APK-válaszmodell |
 |---|---|---:|---|

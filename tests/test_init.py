@@ -15,6 +15,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.idokep import DATA_RUNTIME, get_entry_data
 from custom_components.idokep.const import (
     CONF_LOCATION_COORDINATES,
+    CONF_STATION_ID,
+    CONF_STATION_USER,
     DOMAIN,
 )
 
@@ -64,9 +66,27 @@ async def _start_user_flow(hass: HomeAssistant, location: str):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "location"}
+    )
     assert result["type"] is FlowResultType.FORM
     return await hass.config_entries.flow.async_configure(
         result["flow_id"], {"location": location}
+    )
+
+
+async def _start_station_flow(hass: HomeAssistant, user: str):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "station_user"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_USER: user}
     )
 
 
@@ -274,6 +294,117 @@ async def test_user_flow_same_location_twice(hass: HomeAssistant, fake_idokep) -
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+async def test_station_user_flow_registers_station_sensors(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """The station flow resolves a user, lets the user select it, then adds sensors."""
+    result = await _start_station_flow(hass, "vorylacu")
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_STATION_ID: "159260"},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Csesztreg"
+    assert result["data"] == {
+        CONF_STATION_USER: "vorylacu",
+        CONF_STATION_ID: "159260",
+        "station_name": "vorylacu",
+        "station_place": "Csesztreg",
+    }
+    assert result["result"].unique_id == "station_159260"
+    assert fake_idokep.post_bodies[-1] == {"user": "vorylacu", "fields": "hom"}
+    await hass.async_block_till_done()
+
+    entry = result["result"]
+    registry = er.async_get(hass)
+    entities = {
+        entity.unique_id: entity.entity_id
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
+    assert len(entities) == 8
+    temperature_id = entities[f"{entry.entry_id}_station_temperature"]
+    assert hass.states.get(temperature_id).state == "-0.14"
+    assert any(
+        url.endswith(
+            "/api/station_measurements/&user=vorylacu"
+            "&fields=hom,p,szelirany,szelero,szellokes,rh,csap1,csap24"
+        )
+        for url in fake_idokep.requested
+    )
+
+
+async def test_station_user_flow_handles_unknown_user(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """An API result without a station ID is shown as a not-found error."""
+    fake_idokep.station_api_response["id"] = ""
+
+    result = await _start_station_flow(hass, "unknown")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "station_not_found"}
+
+
+async def test_station_user_flow_handles_invalid_response(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """Malformed station metadata is reported distinctly from a missing station."""
+    fake_idokep.station_api_response["helyseg"] = None
+
+    result = await _start_station_flow(hass, "vorylacu")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_station_response"}
+
+
+async def test_station_user_flow_handles_connection_error(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """Station API network failures leave the user on the input form."""
+    fake_idokep.station_api_error = aiohttp.ClientConnectionError("no network")
+
+    result = await _start_station_flow(hass, "vorylacu")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_station_reconfigure_updates_user_and_station(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """Reconfiguring a station resolves the new user and station through the API."""
+    result = await _start_station_flow(hass, "vorylacu")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_ID: "159260"}
+    )
+    await hass.async_block_till_done()
+    entry = result["result"]
+
+    fake_idokep.station_api_response.update(
+        {
+            "helyseg": "Csólyospálos",
+            "fullnev": "fonandi",
+            "id": "660658",
+        }
+    )
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_USER: "fonandi"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_ID: "660658"}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.unique_id == "station_660658"
+    assert entry.data[CONF_STATION_USER] == "fonandi"
+    assert entry.data[CONF_STATION_ID] == "660658"
 
 
 # --- Changing the location ---------------------------------------------------

@@ -199,16 +199,43 @@ class FakeClientSession:
         self.api_error: Exception | None = None
         self.current_api_error: Exception | None = None
         self.city_api_error: Exception | None = None
+        self.station_api_error: Exception | None = None
         self.post_bodies: list[dict | None] = []
         self.current_api_response = _current_weather_api_response()
         self.api_response = _weather_api_response()
         self.radar_api_response = _radar_api_response()
+        self.station_api_response = {
+            "helyseg": "Csesztreg",
+            "fullnev": "vorylacu",
+            "honlap": "",
+            "id": "159260",
+            "cam_jog": 1,
+            "data": [
+                {
+                    "timestamp": 1795707025,
+                    "hom": -0.14,
+                    "p": 1011.79,
+                    "szelirany": 269,
+                    "szelero": 2.22222,
+                    "szellokes": 4.44444,
+                    "rh": 90.9,
+                    "csap1": 0,
+                    "csap24": 9,
+                }
+            ],
+        }
 
     def get(self, url: str, headers=None, timeout=None) -> FakeResponse:
         self.requested.append(url)
         self.headers.append(headers)
         if self.error is not None:
             raise self.error
+        if "/api/station_measurements/&user=" in url:
+            if self.station_api_error is not None:
+                raise self.station_api_error
+            return FakeResponse(
+                json.dumps(self.station_api_response, ensure_ascii=False)
+            )
         if "/radar/eu/frames.json" in url:
             return FakeResponse(json.dumps(self.radar_api_response))
         if "/api/current_weather/" in url:
@@ -235,6 +262,17 @@ class FakeClientSession:
         self.post_bodies.append(request_body)
         if self.error is not None:
             raise self.error
+        if url.endswith("/api/station_measurements/"):
+            if self.station_api_error is not None:
+                raise self.station_api_error
+            if not isinstance(request_body, dict) or set(request_body) != {
+                "user",
+                "fields",
+            }:
+                raise AssertionError("Station API request is missing its user fields")
+            return FakeResponse(
+                json.dumps(self.station_api_response, ensure_ascii=False)
+            )
         if self.city_api_error is not None:
             raise self.city_api_error
         if url.endswith("/api/city/"):
