@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
@@ -11,6 +12,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from custom_components.idokep import radar
 from custom_components.idokep.radar import (
     DATA_RADAR,
+    MAX_RADAR_ASSET_BYTES,
     RADAR_COUNTRY_MASK_PATH,
     RADAR_TILE_API_PATH,
     RadarCardResourceView,
@@ -20,6 +22,19 @@ from custom_components.idokep.radar import (
     _is_radar_asset_path,
     _process_radar_index,
 )
+
+
+class FakeResponseContent:
+    """A small stream-reader stub for upstream response bodies."""
+
+    def __init__(self, body: bytes) -> None:
+        self._body = BytesIO(body)
+        self.bytes_read = 0
+
+    async def read(self, size: int) -> bytes:
+        chunk = self._body.read(size)
+        self.bytes_read += len(chunk)
+        return chunk
 
 
 def test_process_radar_index_rewrites_assets_for_home_assistant(
@@ -129,11 +144,11 @@ async def test_radar_tile_view_proxies_image_from_fixed_upstream(monkeypatch) ->
         headers = {"Content-Type": "image/png"}
         content_length = 4
 
+        def __init__(self) -> None:
+            self.content = FakeResponseContent(b"PNG!")
+
         def raise_for_status(self) -> None:
             return None
-
-        async def read(self) -> bytes:
-            return b"PNG!"
 
         async def __aenter__(self):
             return self
@@ -160,6 +175,44 @@ async def test_radar_tile_view_proxies_image_from_fixed_upstream(monkeypatch) ->
     assert response.body == b"PNG!"
 
 
+async def test_radar_tile_view_stops_reading_oversized_chunked_response(
+    monkeypatch,
+) -> None:
+    """An oversized response without Content-Length is cut off at the limit."""
+    stream = FakeResponseContent(b"x" * (MAX_RADAR_ASSET_BYTES + 100))
+
+    class OversizedResponse:
+        headers = {"Content-Type": "image/png"}
+        content_length = None
+
+        def __init__(self) -> None:
+            self.content = stream
+
+        def raise_for_status(self) -> None:
+            return None
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc) -> None:
+            return None
+
+    class ImageSession:
+        def get(self, url: str, timeout=None) -> OversizedResponse:
+            return OversizedResponse()
+
+    monkeypatch.setattr(radar, "async_get_clientsession", lambda hass: ImageSession())
+    request = SimpleNamespace(
+        query={"path": "/radar/eu/frame.png"},
+        app={"hass": object()},
+    )
+
+    response = await RadarTileView().get(request)
+
+    assert response.status == 502
+    assert stream.bytes_read == MAX_RADAR_ASSET_BYTES + 1
+
+
 async def test_radar_tile_view_proxies_country_mask(monkeypatch) -> None:
     """The fixed OpenStreetMap boundary asset is available as JSON."""
     expected_url = f"https://www.idokep.hu{RADAR_COUNTRY_MASK_PATH}"
@@ -168,11 +221,11 @@ async def test_radar_tile_view_proxies_country_mask(monkeypatch) -> None:
         headers = {"Content-Type": "application/octet-stream"}
         content_length = 2
 
+        def __init__(self) -> None:
+            self.content = FakeResponseContent(b"{}")
+
         def raise_for_status(self) -> None:
             return None
-
-        async def read(self) -> bytes:
-            return b"{}"
 
         async def __aenter__(self):
             return self
