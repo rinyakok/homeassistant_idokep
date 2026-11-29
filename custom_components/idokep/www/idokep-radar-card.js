@@ -184,7 +184,8 @@ class IdokepRadarCard extends HTMLElement {
         pause: "Szünet",
         latest: "Most",
         map: "Időkép radartérkép",
-        provider: "Az adatok szolgáltatója:",
+        provider: "Adatforrások:",
+        license: "Licenc:",
         noData: "Nem sikerült betölteni a radart.",
         imageError: "A radarkép nem érhető el.",
         boundaryError: "Az országhatár-maszk nem érhető el.",
@@ -199,7 +200,8 @@ class IdokepRadarCard extends HTMLElement {
         pause: "Pause",
         latest: "Latest",
         map: "Időkép radar map",
-        provider: "Data provided by:",
+        provider: "Data sources:",
+        license: "License:",
         noData: "Could not load radar data.",
         imageError: "Radar image is unavailable.",
         boundaryError: "The country boundary mask is unavailable.",
@@ -395,7 +397,14 @@ class IdokepRadarCard extends HTMLElement {
           <button class="prediction" type="button" aria-pressed="${this._forecast}">${this._t("forecast")}</button>
         </div>
         <div class="error radar-error"></div>
-        <div class="attribution">${this._t("provider")} <a href="https://www.idokep.hu" target="_blank" rel="noopener noreferrer">www.idokep.hu</a></div>
+        <div class="attribution">
+          ${this._t("provider")}
+          <a href="https://www.idokep.hu" target="_blank" rel="noopener noreferrer">Időkép</a>,
+          <a href="https://www.met.hu/" target="_blank" rel="noopener noreferrer">HungaroMet</a>,
+          <a href="https://www.eumetnet.eu/observations/weather-radar-network/" target="_blank" rel="noopener noreferrer">EUMETNET OPERA</a>.
+          ${this._t("license")}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+        </div>
       </ha-card>
     `;
     this._map = this.shadowRoot.querySelector(".map");

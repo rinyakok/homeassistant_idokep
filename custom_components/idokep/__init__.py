@@ -13,12 +13,14 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_LOCATION,
+    CONF_STATION_USER,
     CONFIG_FLOW_VERSION,
     DOMAIN,
     LEGACY_CONF_LOCATION,
     LEGACY_DEFAULT_TITLE,
     LEGACY_UNIQUE_ID,
     PLATFORMS,
+    STATION_PLATFORMS,
     entry_unique_id,
     weather_unique_id,
 )
@@ -30,6 +32,7 @@ from .radar import (
     RadarIndexView,
     RadarTileView,
 )
+from .station import StationUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 DATA_RUNTIME = f"{DOMAIN}_runtime"
@@ -40,6 +43,13 @@ class IdokepData:
     """Runtime data definition."""
 
     coordinator: WeatherUpdateCoordinator
+
+
+@dataclass
+class IdokepStationData:
+    """Runtime data for one configured weather station."""
+
+    coordinator: StationUpdateCoordinator
 
 
 @dataclass
@@ -54,7 +64,9 @@ class RadarRuntime:
 IdokepConfigEntry = ConfigEntry
 
 
-def get_entry_data(hass: HomeAssistant, entry: ConfigEntry) -> IdokepData:
+def get_entry_data(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> IdokepData | IdokepStationData:
     """Return the runtime data for a config entry."""
     return hass.data[DATA_RUNTIME][entry.entry_id]
 
@@ -68,7 +80,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bool:
-    """Set up one Időkép location."""
+    """Set up one Időkép location or weather station."""
+    if CONF_STATION_USER in entry.data:
+        coordinator = StationUpdateCoordinator(hass, entry)
+        await coordinator.async_config_entry_first_refresh()
+        hass.data.setdefault(DATA_RUNTIME, {})[entry.entry_id] = IdokepStationData(
+            coordinator
+        )
+        entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
+        await hass.config_entries.async_forward_entry_setups(entry, STATION_PLATFORMS)
+        return True
+
     coordinator = WeatherUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
 
@@ -95,9 +117,13 @@ async def _async_reload_on_change(hass: HomeAssistant, entry: ConfigEntry) -> No
 
 async def async_unload_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bool:
     """Unload a config entry."""
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    is_station = CONF_STATION_USER in entry.data
+    platforms = STATION_PLATFORMS if is_station else PLATFORMS
+    unloaded = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unloaded:
         hass.data[DATA_RUNTIME].pop(entry.entry_id, None)
+        if is_station:
+            return True
         radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)
         if radar_runtime is not None:
             radar_runtime.entry_ids.discard(entry.entry_id)

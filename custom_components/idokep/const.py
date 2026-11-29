@@ -16,6 +16,11 @@ DEFAULT_LOCATION = "Budapest"
 CONFIG_FLOW_VERSION = 2
 CONF_LOCATION = "location"
 CONF_LOCATION_COORDINATES = "location_coordinates"
+CONF_STATION_USER = "station_user"
+CONF_STATION_ID = "station_id"
+CONF_STATION_NAME = "station_name"
+CONF_STATION_PLACE = "station_place"
+STATION_FIELDS = "hom,p,szelirany,szelero,szellokes,rh,csap1,csap24"
 
 # The Időkép mobile API provides up to 21 daily forecasts.
 CONF_FORECAST_DAYS = "forecast_days"
@@ -42,6 +47,7 @@ ATTR_API_CURRENT = "current"
 ATTR_API_HOURLY_FORECAST = "hourly_forecast"
 ATTR_API_DAILY_FORECAST = "daily_forecast"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.WEATHER]
+STATION_PLATFORMS = [Platform.SENSOR]
 BASE_IDOKEP_URL = "https://www.idokep.hu"
 IDOKEP_API_BASE_URL = "https://androidapi.idokep.hu/api"
 USER_AGENT_TEMPLATE = (

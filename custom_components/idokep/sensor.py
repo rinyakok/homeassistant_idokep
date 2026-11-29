@@ -20,7 +20,7 @@ from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import IdokepConfigEntry, get_entry_data
+from . import IdokepConfigEntry, IdokepStationData, get_entry_data
 from .const import (
     ATTR_API_CONDITION,
     ATTR_API_CONDITION_HU,
@@ -31,9 +31,14 @@ from .const import (
     ATTR_API_SUNRISE,
     ATTR_API_SUNSET,
     ATTRIBUTION,
+    CONF_STATION_ID,
+    CONF_STATION_NAME,
+    CONF_STATION_PLACE,
+    CONF_STATION_USER,
 )
 from .coordinator import WeatherUpdateCoordinator
-from .entity import idokep_device_info
+from .entity import idokep_device_info, idokep_station_device_info
+from .station import StationUpdateCoordinator
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -42,6 +47,13 @@ class IdokepSensorEntityDescription(SensorEntityDescription):
 
     value_fn: Callable[[dict[str, Any]], StateType | datetime]
     attributes_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class IdokepStationSensorEntityDescription(SensorEntityDescription):
+    """Describes a weather station measurement sensor."""
+
+    field: str
 
 
 def _today_hazard(data: dict[str, Any]) -> str | None:
@@ -103,14 +115,83 @@ SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = (
     ),
 )
 
+STATION_SENSOR_TYPES: tuple[IdokepStationSensorEntityDescription, ...] = (
+    IdokepStationSensorEntityDescription(
+        key="station_temperature",
+        translation_key="station_temperature",
+        field="hom",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_pressure",
+        translation_key="station_pressure",
+        field="p",
+        native_unit_of_measurement="hPa",
+        device_class=SensorDeviceClass.PRESSURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_direction",
+        translation_key="station_wind_direction",
+        field="szelirany",
+        native_unit_of_measurement="°",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_speed",
+        translation_key="station_wind_speed",
+        field="szelero",
+        native_unit_of_measurement="m/s",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_gust",
+        translation_key="station_wind_gust",
+        field="szellokes",
+        native_unit_of_measurement="m/s",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_humidity",
+        translation_key="station_humidity",
+        field="rh",
+        native_unit_of_measurement="%",
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_rain_intensity",
+        translation_key="station_rain_intensity",
+        field="csap1",
+        native_unit_of_measurement="mm/h",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_daily_rain",
+        translation_key="station_daily_rain",
+        field="csap24",
+        native_unit_of_measurement="mm",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: IdokepConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the sensors of one location."""
-    coordinator = get_entry_data(hass, entry).coordinator
+    """Set up sensors for one location or weather station."""
+    runtime = get_entry_data(hass, entry)
+    if isinstance(runtime, IdokepStationData):
+        async_add_entities(
+            IdokepStationSensor(runtime.coordinator, description)
+            for description in STATION_SENSOR_TYPES
+        )
+        return
+    coordinator = runtime.coordinator
     async_add_entities(
         IdokepSensor(coordinator, description) for description in SENSOR_TYPES
     )
@@ -146,3 +227,40 @@ class IdokepSensor(CoordinatorEntity[WeatherUpdateCoordinator], SensorEntity):
         if self.entity_description.attributes_fn is None:
             return None
         return self.entity_description.attributes_fn(self.coordinator.data)
+
+
+class IdokepStationSensor(CoordinatorEntity[StationUpdateCoordinator], SensorEntity):
+    """A measurement sensor from one Időkép weather station."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    entity_description: IdokepStationSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: StationUpdateCoordinator,
+        description: IdokepStationSensorEntityDescription,
+    ) -> None:
+        """Initialize the station sensor."""
+        super().__init__(coordinator)
+        self.entity_description = description
+        entry = coordinator.config_entry
+        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_device_info = idokep_station_device_info(entry)
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the most recent value for this measurement."""
+        return self.coordinator.data["measurements"].get(self.entity_description.field)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return station identity and measurement timestamp."""
+        entry = self.coordinator.config_entry
+        return {
+            CONF_STATION_USER: entry.data[CONF_STATION_USER],
+            CONF_STATION_ID: entry.data[CONF_STATION_ID],
+            CONF_STATION_NAME: entry.data[CONF_STATION_NAME],
+            CONF_STATION_PLACE: entry.data[CONF_STATION_PLACE],
+            "measurement_timestamp": self.coordinator.data["timestamp"],
+        }

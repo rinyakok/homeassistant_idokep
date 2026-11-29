@@ -2,6 +2,13 @@
   "config": {
     "step": {
       "user": {
+        "title": "Add an Időkép data source",
+        "menu_options": {
+          "location": "Location weather",
+          "station_user": "Weather station"
+        }
+      },
+      "location": {
         "title": "Add an Időkép location",
         "description": "Type the name of a Hungarian place as it is written on idokep.hu, for example Érd or Balatonfüred.",
         "data": {
@@ -11,9 +18,23 @@
           "location": "Settlement name. Accents are optional: \"erd\" works for Érd."
         }
       },
+      "station_user": {
+        "title": "Station owner",
+        "description": "Enter the Időkép user ID that owns the weather station.",
+        "data": {
+          "station_user": "Időkép user ID"
+        }
+      },
+      "station": {
+        "title": "Select station",
+        "description": "This is the station the API found for the specified user.",
+        "data": {
+          "station_id": "Weather station"
+        }
+      },
       "reconfigure": {
-        "title": "Change the location",
-        "description": "Entity IDs stay the same, so dashboards and automations keep working.",
+        "title": "Change configuration",
+        "description": "For location entries, entity IDs remain unchanged.",
         "data": {
           "location": "Location"
         },
@@ -25,10 +46,14 @@
     "error": {
       "cannot_connect": "Could not connect to idokep.hu. Try again later.",
       "location_not_found": "No weather data found for this location in the Időkép API.",
-      "location_fallback": "The Időkép API does not know this place and returns {shown} instead. Check the spelling."
+      "location_fallback": "The Időkép API does not know this place and returns {shown} instead. Check the spelling.",
+      "invalid_station_user": "Enter an Időkép user ID.",
+      "station_not_found": "No weather station was found for this user.",
+      "invalid_station_response": "The Időkép station API response is invalid.",
+      "invalid_station_selection": "Invalid station selection. Please try again."
     },
     "abort": {
-      "already_configured": "This location is already added.",
+      "already_configured": "This location or station is already added.",
       "reconfigure_successful": "The location was changed."
     }
   },
@@ -54,6 +79,30 @@
       },
       "warning_forecast": {
         "name": "Warning forecast"
+      },
+      "station_temperature": {
+        "name": "Station temperature"
+      },
+      "station_pressure": {
+        "name": "Station air pressure"
+      },
+      "station_wind_direction": {
+        "name": "Station wind direction"
+      },
+      "station_wind_speed": {
+        "name": "Station wind speed"
+      },
+      "station_wind_gust": {
+        "name": "Station wind gust"
+      },
+      "station_humidity": {
+        "name": "Station humidity"
+      },
+      "station_rain_intensity": {
+        "name": "Station rain intensity"
+      },
+      "station_daily_rain": {
+        "name": "Station 24-hour rainfall"
       }
     },
     "binary_sensor": {
@@ -85,6 +134,10 @@
         "data": {
           "forecast_days": "Daily forecast"
         }
+      },
+      "station": {
+        "title": "Station options",
+        "description": "Change the station user through the entry's Reconfigure action."
       }
     }
   },
