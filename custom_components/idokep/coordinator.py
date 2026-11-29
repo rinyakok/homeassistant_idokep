@@ -317,7 +317,7 @@ def _parse_api_timestamp(value: Any) -> datetime | None:
         return None
     try:
         return datetime.fromtimestamp(int(value), UTC)
-    except OverflowError, OSError, ValueError:
+    except (OverflowError, OSError, ValueError):
         return None
 
 

@@ -121,7 +121,7 @@ def _latest_measurements(
             continue
         try:
             record_timestamp = int(raw_timestamp)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             continue
         if timestamp is not None and record_timestamp <= timestamp:
             continue
