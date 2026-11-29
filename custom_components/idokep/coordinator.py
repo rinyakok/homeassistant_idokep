@@ -57,7 +57,7 @@ WEATHER_UPDATE_INTERVAL = timedelta(minutes=20)
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 BUDAPEST_TZ_NAME = "Europe/Budapest"
 
-weather_conditions = {
+weather_conditions: dict[str, str | None] = {
     "napos": "sunny",
     "derült": "sunny",
     "borult": "cloudy",
@@ -94,6 +94,10 @@ weather_conditions = {
     "szeles": "windy",
     "száraz zivatar": "lightning",
     "porvihar": "exceptional",
+    "hózivatar": "snowy",
+    "jégeső zivatarban": "lightning-rainy",
+    "párás, szeles idő": "fog",
+    "nincs adat": None,
 }
 
 sky_title_mapping = {
@@ -104,10 +108,55 @@ sky_title_mapping = {
     "023": "erősen felhős",
     "030": "borult",
     "042": "gyenge eső",
+    "043": "eső",
     "051": "havas eső",
+    "052": "ónos eső",
     "061": "hószállingózás",
+    "100": "köd",
     "310": "derült",
+    "321": "gyengén felhős",
     "322": "közepesen felhős",
+    "323": "erősen felhős",
+    "342": "gyenge eső",
+    "343": "eső",
+    "352": "ónos eső",
+    # The following mappings are guesses based on the available SVG icons.
+    # Verify them against API responses before treating them as authoritative.
+    "000": "nincs adat",
+    "040": "ködszitálás",
+    "041": "eső",
+    "053": "erős eső",
+    "062": "havazás",
+    "063": "intenzív havazás",
+    "064": "hófúvás havazással",
+    "065": "hófúvás havazással",
+    "081": "zápor",
+    "083": "hózápor",
+    "088": "jégeső",
+    "090": "zivatar",
+    "092": "száraz zivatar",
+    "095": "hózivatar",
+    "099": "jégeső zivatarban",
+    "101": "párás, szeles idő",
+    "311": "pára",
+    "330": "borult",
+    "340": "ködszitálás",
+    "341": "eső",
+    "351": "havas eső",
+    "353": "eső",
+    "361": "hószállingózás",
+    "362": "havazás",
+    "363": "intenzív havazás",
+    "365": "hófúvás havazással",
+    "381": "zápor",
+    "383": "hózápor",
+    "388": "jégeső",
+    "390": "zivatar",
+    "392": "száraz zivatar",
+    "395": "hózivatar",
+    "399": "jégeső zivatarban",
+    "400": "köd",
+    "401": "párás, szeles idő",
 }
 
 wind_mapping = {
@@ -141,7 +190,7 @@ def map_condition(text: str | None) -> str | None:
         return None
     key = " ".join(text.split()).lower()
     condition = weather_conditions.get(key)
-    if condition is None and key not in _unknown_conditions:
+    if key not in weather_conditions and key not in _unknown_conditions:
         _unknown_conditions.add(key)
         _LOGGER.warning(
             "Unknown idokep.hu weather condition %r, please report it so it can "
