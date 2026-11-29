@@ -334,12 +334,18 @@ async def test_daily_hazard_notes(weather) -> None:
 
 
 async def test_no_alerts_on_a_calm_day(weather) -> None:
-    """Level-zero API entries do not become active alerts."""
-    assert weather["alerts"] == []
+    """Level-zero API entries become explicit no-alert records."""
+    assert set(weather["alerts"]) == set(coordinator.API_ALERT_TYPES)
+    assert all(
+        alert["severity"] == "none"
+        and alert["now_level"] == 0
+        and alert["today_level"] == 0
+        for alert in weather["alerts"].values()
+    )
 
 
-async def test_api_alerts_map_levels_and_merge_periods(freezer) -> None:
-    """Alerts map levels and deduplicate matching now/today entries."""
+async def test_api_alerts_keep_levels_separate_by_type(freezer) -> None:
+    """Alerts retain both period levels and distinguish similar alert types."""
     freezer.move_to(FIXTURE_TIME)
     session = FakeClientSession()
     session.current_api_response["alert"] = {
@@ -347,6 +353,7 @@ async def test_api_alerts_map_levels_and_merge_periods(freezer) -> None:
             {"type": "szel", "level": 1},
             {"type": "zivatar", "level": 2},
             {"type": "eso", "level": 0},
+            {"type": "hofuvas", "level": 2},
         ],
         "today": [
             {"type": "szel", "level": 1},
@@ -357,36 +364,29 @@ async def test_api_alerts_map_levels_and_merge_periods(freezer) -> None:
 
     data = await _fetch(session)
 
-    assert data["alerts"] == [
-        {
-            "level": "yellow",
-            "type": "wind",
-            "description": "Szél",
-            "icon_url": None,
-            "periods": ["now", "today"],
-        },
-        {
-            "level": "orange",
-            "type": "thunderstorm",
-            "description": "Zivatar",
-            "icon_url": None,
-            "periods": ["now"],
-        },
-        {
-            "level": "red",
-            "type": "thunderstorm",
-            "description": "Zivatar",
-            "icon_url": None,
-            "periods": ["today"],
-        },
-        {
-            "level": "red",
-            "type": "snow",
-            "description": "Hó",
-            "icon_url": None,
-            "periods": ["today"],
-        },
-    ]
+    assert data["alerts"]["szel"] == {
+        "type": "wind",
+        "description": "Szél",
+        "level": 1,
+        "severity": "yellow",
+        "now_level": 1,
+        "today_level": 1,
+        "periods": ["now", "today"],
+    }
+    assert data["alerts"]["zivatar"] == {
+        "type": "thunderstorm",
+        "description": "Zivatar",
+        "level": 3,
+        "severity": "red",
+        "now_level": 2,
+        "today_level": 3,
+        "periods": ["now", "today"],
+    }
+    assert data["alerts"]["hofuvas"]["severity"] == "orange"
+    assert data["alerts"]["hofuvas"]["now_level"] == 2
+    assert data["alerts"]["ho"]["severity"] == "red"
+    assert data["alerts"]["ho"]["today_level"] == 3
+    assert data["alerts"]["eso"]["severity"] == "none"
 
 
 async def test_alert_api_requires_now_and_today_lists(freezer) -> None:

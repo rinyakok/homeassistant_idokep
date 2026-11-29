@@ -80,6 +80,33 @@
       "warning_forecast": {
         "name": "Figyelmeztető előrejelzés"
       },
+      "alert_zivatar": {
+        "name": "Zivatar riasztás"
+      },
+      "alert_szel": {
+        "name": "Szélriasztás"
+      },
+      "alert_eso": {
+        "name": "Esőriasztás"
+      },
+      "alert_onoseso": {
+        "name": "Ónos eső riasztás"
+      },
+      "alert_hofuvas": {
+        "name": "Hófúvás riasztás"
+      },
+      "alert_ho": {
+        "name": "Hó riasztás"
+      },
+      "alert_kod": {
+        "name": "Ködriasztás"
+      },
+      "alert_fagy": {
+        "name": "Fagyriasztás"
+      },
+      "alert_meleg": {
+        "name": "Melegriasztás"
+      },
       "station_temperature": {
         "name": "Állomási hőmérséklet"
       },
@@ -111,18 +138,6 @@
       },
       "storm_expected_1h": {
         "name": "Zivatar a következő órában"
-      },
-      "weather_alert": {
-        "name": "Időjárási riasztás"
-      },
-      "alert_yellow": {
-        "name": "Sárga riasztás"
-      },
-      "alert_orange": {
-        "name": "Narancs riasztás"
-      },
-      "alert_red": {
-        "name": "Piros riasztás"
       }
     }
   },

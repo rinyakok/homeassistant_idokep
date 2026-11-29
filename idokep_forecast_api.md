@@ -39,6 +39,24 @@ pollen
 
 Az alkalmazás a pollen címet és leírást, valamint az egyes állomási `pollen`/`value` adatpárokat a helyi időjárási adatbázisba képezi le. Ez bizonyítja, hogy az alkalmazás a pollenadatot az időjárási válasz részeként kezeli; nem bizonyítja, hogy minden településhez vagy minden időpontban érkezik ilyen mező.
 
+### API-riasztások
+
+A `GET /current_weather/{city}/` válasz `alert.now` és `alert.today` listái riasztástípusonként `{ "type": "...", "level": 0..3 }` rekordokat tartalmaznak. A `0` a riasztás hiányát jelenti; az integráció az ismert kilenc API-típushoz akkor is létrehoz szenzort, ha egyik időszakban sincs aktív riasztás.
+
+Az integráció típusonként külön szenzort ad hozzá. Az állapot a `now` és `today` közül a magasabb szintet jelzi (`none`, `yellow`, `orange`, `red`); az attribútumokban a `now_level` és `today_level` külön-külön is elérhető, numerikusan `0`–`3` között. A `level` attribútum a két időszak legmagasabb numerikus szintje, a `periods` pedig az aktív időszakokat sorolja fel.
+
+| API `type` | Szenzor jelentése |
+|---|---|
+| `zivatar` | zivatar |
+| `szel` | szél |
+| `eso` | eső |
+| `onoseso` | ónos eső |
+| `hofuvas` | hófúvás |
+| `ho` | hó |
+| `kod` | köd |
+| `fagy` | fagy |
+| `meleg` | meleg |
+
 ## Településkeresés és -feloldás
 
 | HTTP | Útvonal | Kérés | Válasz |
