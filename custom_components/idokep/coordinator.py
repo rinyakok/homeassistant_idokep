@@ -646,7 +646,13 @@ async def FetchWeatherData(
         forecast_payload, forecast_days, budapest_tz, local_tz, now.date()
     )
     current = _parse_current(current_payload, now, sunrise, sunset)
-    alerts = _parse_api_alerts(current_payload)
+    try:
+        alerts = _parse_api_alerts(current_payload)
+    except UpdateFailed as err:
+        _LOGGER.warning(
+            "Unable to parse Időkép alerts; alert sensors will be unknown: %s", err
+        )
+        alerts = None
 
     if current[ATTR_API_NATIVE_TEMPERATURE] is None and not daily and not hourly:
         raise UpdateFailed(
