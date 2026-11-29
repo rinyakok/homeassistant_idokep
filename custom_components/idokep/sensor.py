@@ -119,14 +119,24 @@ SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = (
 
 def _alert_state(type_code: str) -> Callable[[dict[str, Any]], StateType]:
     """Return the severity state for one Időkép alert type."""
-    return lambda data: data[ATTR_API_ALERTS][type_code]["severity"]
+
+    def value(data: dict[str, Any]) -> StateType:
+        alerts = data[ATTR_API_ALERTS]
+        if alerts is None:
+            return None
+        return alerts[type_code]["severity"]
+
+    return value
 
 
 def _alert_attributes(type_code: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """Return current and today's numeric levels for one alert type."""
 
     def attributes(data: dict[str, Any]) -> dict[str, Any]:
-        alert = data[ATTR_API_ALERTS][type_code]
+        alerts = data[ATTR_API_ALERTS]
+        if alerts is None:
+            return {"alert_data_available": False}
+        alert = alerts[type_code]
         return {
             "type": alert["type"],
             "description": alert["description"],

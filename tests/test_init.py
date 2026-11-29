@@ -652,6 +652,27 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
     assert thunderstorm.attributes["today_level"] == 3
 
 
+async def test_invalid_alert_data_keeps_weather_entities_available(
+    hass: HomeAssistant, fake_idokep
+) -> None:
+    """A malformed alert block only makes alert sensors unknown."""
+    fake_idokep.current_api_response["alert"] = {"now": []}
+    entry = await _setup(hass)
+
+    assert hass.states.get("sensor.idokep_erd_temperature").state == "14"
+    assert hass.states.get("weather.idokep_erd").state == "cloudy"
+    assert hass.states.get("sensor.idokep_erd_zivatar_riasztas").state == "unknown"
+    assert (
+        hass.states.get("sensor.idokep_erd_zivatar_riasztas").attributes[
+            "alert_data_available"
+        ]
+        is False
+    )
+    coordinator_data = get_entry_data(hass, entry).coordinator.data
+    assert coordinator_data["hourly_forecast"]
+    assert coordinator_data["daily_forecast"]
+
+
 async def test_legacy_alert_binary_entities_are_removed(
     hass: HomeAssistant, fake_idokep
 ) -> None:

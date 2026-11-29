@@ -389,14 +389,27 @@ async def test_api_alerts_keep_levels_separate_by_type(freezer) -> None:
     assert data["alerts"]["eso"]["severity"] == "none"
 
 
-async def test_alert_api_requires_now_and_today_lists(freezer) -> None:
-    """Unexpected alert response shapes fail visibly instead of hiding alerts."""
+@pytest.mark.parametrize(
+    "alert_data",
+    [None, {"today": []}, {"now": [], "today": None}],
+)
+async def test_invalid_alert_data_does_not_fail_weather_update(
+    freezer, alert_data
+) -> None:
+    """Malformed alert data leaves weather usable and alerts explicitly unknown."""
     freezer.move_to(FIXTURE_TIME)
     session = FakeClientSession()
-    session.current_api_response["alert"] = {"now": []}
+    if alert_data is None:
+        session.current_api_response.pop("alert")
+    else:
+        session.current_api_response["alert"] = alert_data
 
-    with pytest.raises(UpdateFailed, match=r"alert\.today"):
-        await _fetch(session)
+    data = await _fetch(session)
+
+    assert data["alerts"] is None
+    assert data["current"]["native_temperature"] == 14
+    assert data["hourly_forecast"]
+    assert data["daily_forecast"]
 
 
 async def test_21_day_forecast(freezer) -> None:
