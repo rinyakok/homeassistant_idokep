@@ -107,6 +107,9 @@
       "alert_meleg": {
         "name": "Heat alert"
       },
+      "alert_other": {
+        "name": "Other alerts"
+      },
       "station_temperature": {
         "name": "Station temperature"
       },

@@ -149,6 +149,52 @@ def _alert_attributes(type_code: str) -> Callable[[dict[str, Any]], dict[str, An
     return attributes
 
 
+def _other_alerts(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return active records with API types that have no dedicated sensor."""
+    alerts = data[ATTR_API_ALERTS]
+    if alerts is None:
+        return []
+    return [
+        {
+            "type_code": type_code,
+            "description": alert["description"],
+            "level": alert["level"],
+            "severity": alert["severity"],
+            "now_level": alert["now_level"],
+            "today_level": alert["today_level"],
+            "periods": alert["periods"],
+        }
+        for type_code, alert in alerts.items()
+        if type_code not in API_ALERT_TYPES and alert["level"] > 0
+    ]
+
+
+def _other_alert_state(data: dict[str, Any]) -> StateType:
+    """Return the highest severity for active, unrecognized alert types."""
+    alerts = data[ATTR_API_ALERTS]
+    if alerts is None:
+        return None
+    other_alerts = _other_alerts(data)
+    if not other_alerts:
+        return "none"
+    return max(other_alerts, key=lambda alert: alert["level"])["severity"]
+
+
+def _other_alert_attributes(data: dict[str, Any]) -> dict[str, Any]:
+    """Return details of active unrecognized alert types."""
+    if data[ATTR_API_ALERTS] is None:
+        return {"alert_data_available": False}
+    alerts = _other_alerts(data)
+    return {
+        "alert_data_available": True,
+        "alert_count": len(alerts),
+        "level": max((alert["level"] for alert in alerts), default=0),
+        "now_level": max((alert["now_level"] for alert in alerts), default=0),
+        "today_level": max((alert["today_level"] for alert in alerts), default=0),
+        "alerts": alerts,
+    }
+
+
 ALERT_SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = tuple(
     IdokepSensorEntityDescription(
         key=f"alert_{type_code}",
@@ -158,6 +204,14 @@ ALERT_SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = tuple(
         attributes_fn=_alert_attributes(type_code),
     )
     for type_code in API_ALERT_TYPES
+) + (
+    IdokepSensorEntityDescription(
+        key="alert_other",
+        translation_key="alert_other",
+        icon="mdi:alert-outline",
+        value_fn=_other_alert_state,
+        attributes_fn=_other_alert_attributes,
+    ),
 )
 
 STATION_SENSOR_TYPES: tuple[IdokepStationSensorEntityDescription, ...] = (

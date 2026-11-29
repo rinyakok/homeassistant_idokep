@@ -96,7 +96,7 @@ Current temperature, condition, sunrise/sunset, resolved place name, hourly/dail
 
 ### Radar data for custom Lovelace cards
 
-The integration exposes the cached, normalized Időkép radar index at the authenticated `GET /api/idokep/radar` endpoint. Radar images and WebP tiles in that response are rewritten to the authenticated same-origin `GET /api/idokep/radar/tile?path=...` proxy, so the included custom card can display them without making cross-origin requests. The index refreshes every five minutes. The card resource is served by the integration and can be added to a dashboard as described below.
+The integration exposes the cached, normalized Időkép radar index at the authenticated `GET /api/idokep/radar` endpoint. Radar images and WebP tiles in that response are rewritten to the authenticated same-origin `GET /api/idokep/radar/tile?path=...` proxy, so the included custom card can display them without making cross-origin requests. The index refreshes every five minutes; index responses are limited to 2 MiB and proxied radar assets to 4 MiB. The card resource is served by the integration and can be added to a dashboard as described below.
 
 After adding an Időkép location, add the card resource under **Settings → Dashboards → Resources** as a **JavaScript module** with URL `/idokep/idokep-radar-card.js`. Then add this card to a dashboard:
 

@@ -389,6 +389,28 @@ async def test_api_alerts_keep_levels_separate_by_type(freezer) -> None:
     assert data["alerts"]["eso"]["severity"] == "none"
 
 
+async def test_unknown_api_alert_type_is_retained(freezer) -> None:
+    """Unknown alert types keep their code and both severity periods."""
+    freezer.move_to(FIXTURE_TIME)
+    session = FakeClientSession()
+    session.current_api_response["alert"] = {
+        "now": [{"type": "ismeretlen", "level": 1}],
+        "today": [{"type": "ismeretlen", "level": 3}],
+    }
+
+    data = await _fetch(session)
+
+    assert data["alerts"]["ismeretlen"] == {
+        "type": "general",
+        "description": "ismeretlen",
+        "level": 3,
+        "severity": "red",
+        "now_level": 1,
+        "today_level": 3,
+        "periods": ["now", "today"],
+    }
+
+
 @pytest.mark.parametrize(
     "alert_data",
     [None, {"today": []}, {"now": [], "today": None}],

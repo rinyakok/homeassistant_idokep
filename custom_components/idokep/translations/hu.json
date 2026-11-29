@@ -107,6 +107,9 @@
       "alert_meleg": {
         "name": "Melegriasztás"
       },
+      "alert_other": {
+        "name": "Egyéb riasztás"
+      },
       "station_temperature": {
         "name": "Állomási hőmérséklet"
       },

@@ -142,6 +142,7 @@ async def test_entities_of_a_new_location(hass: HomeAssistant, fake_idokep) -> N
             "kod": "kodriasztas",
             "fagy": "fagyriasztas",
             "meleg": "melegriasztas",
+            "other": "egyeb_riasztas",
         }.items()
     }
 
@@ -612,7 +613,7 @@ async def test_alert_sensors_on_a_calm_day(hass: HomeAssistant, fake_idokep) -> 
         if entity.unique_id.startswith(f"{entry.entry_id}_alert_")
     }
 
-    assert len(alerts) == 9
+    assert len(alerts) == 10
     for state in alerts.values():
         assert state.state == "none"
         assert state.attributes["level"] == 0
@@ -626,10 +627,12 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
         "now": [
             {"type": "szel", "level": 1},
             {"type": "zivatar", "level": 2},
+            {"type": "szupercella", "level": 2},
         ],
         "today": [
             {"type": "szel", "level": 1},
             {"type": "zivatar", "level": 3},
+            {"type": "szupercella", "level": 3},
         ],
     }
     await _setup(hass)
@@ -650,6 +653,27 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
     assert thunderstorm.attributes["level"] == 3
     assert thunderstorm.attributes["now_level"] == 2
     assert thunderstorm.attributes["today_level"] == 3
+
+    other = hass.states.get("sensor.idokep_erd_egyeb_riasztas")
+    assert other.state == "red"
+    assert other.attributes == {
+        "alert_data_available": True,
+        "alert_count": 1,
+        "level": 3,
+        "now_level": 2,
+        "today_level": 3,
+        "alerts": [
+            {
+                "type_code": "szupercella",
+                "description": "szupercella",
+                "level": 3,
+                "severity": "red",
+                "now_level": 2,
+                "today_level": 3,
+                "periods": ["now", "today"],
+            }
+        ],
+    }
 
 
 async def test_invalid_alert_data_keeps_weather_entities_available(

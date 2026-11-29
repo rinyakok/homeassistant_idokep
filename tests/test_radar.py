@@ -13,6 +13,7 @@ from custom_components.idokep import radar
 from custom_components.idokep.radar import (
     DATA_RADAR,
     MAX_RADAR_ASSET_BYTES,
+    MAX_RADAR_INDEX_BYTES,
     RADAR_COUNTRY_MASK_PATH,
     RADAR_TILE_API_PATH,
     RadarCardResourceView,
@@ -99,6 +100,41 @@ async def test_radar_coordinator_fetches_and_normalizes_index(
     assert coordinator.data is not None
     assert coordinator.data["generated"] == "2026-11-18T13:55:00Z"
     assert fake_idokep.requested == ["https://www.idokep.hu/radar/eu/frames.json"]
+
+
+async def test_radar_coordinator_stops_reading_oversized_index(
+    monkeypatch, hass
+) -> None:
+    """The radar JSON index is bounded even without a Content-Length header."""
+    stream = FakeResponseContent(b"x" * (MAX_RADAR_INDEX_BYTES + 100))
+
+    class OversizedResponse:
+        content_length = None
+
+        def __init__(self) -> None:
+            self.content = stream
+
+        def raise_for_status(self) -> None:
+            return None
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc) -> None:
+            return None
+
+    class IndexSession:
+        def get(self, url: str, timeout=None) -> OversizedResponse:
+            assert url == radar.RADAR_INDEX_URL
+            return OversizedResponse()
+
+    monkeypatch.setattr(radar, "async_get_clientsession", lambda _: IndexSession())
+    coordinator = RadarDataCoordinator(hass)
+
+    with pytest.raises(UpdateFailed, match="index is too large"):
+        await coordinator._async_update_data()
+
+    assert stream.bytes_read == MAX_RADAR_INDEX_BYTES + 1
 
 
 async def test_radar_index_view_returns_service_unavailable_without_data() -> None:
