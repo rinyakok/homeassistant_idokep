@@ -232,6 +232,33 @@ def test_current_condition_uses_mapping_then_tens_digit_fallback(
         assert "github.com/rinyakok/homeassistant_idokep/issues" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("sky", "expected_title", "expected_condition"),
+    [
+        ("000", "nincs adat", None),
+        ("041", "eső", "rainy"),
+        ("064", "hófúvás havazással", "snowy"),
+        ("090", "zivatar", "lightning-rainy"),
+        ("310", "derült", "sunny"),
+        ("095", "hózivatar", "snowy"),
+        ("099", "jégeső zivatarban", "lightning-rainy"),
+        ("401", "párás, szeles idő", "fog"),
+    ],
+)
+def test_current_condition_uses_added_icon_mappings(
+    sky, expected_title, expected_condition, caplog, monkeypatch
+) -> None:
+    """New icon mappings resolve without unknown-code or unknown-title logs."""
+    monkeypatch.setattr(coordinator, "_missing_sky_mappings", set())
+    monkeypatch.setattr(coordinator, "_unknown_conditions", set())
+    with caplog.at_level(logging.WARNING):
+        title, condition = coordinator._current_condition_from_sky(sky)
+    assert title == expected_title
+    assert condition == expected_condition
+    assert "Missing Időkép sky mapping" not in caplog.text
+    assert "Unknown idokep.hu weather condition" not in caplog.text
+
+
 async def test_current_api_error_response_fails(freezer) -> None:
     """A 200 response with an API error object is still a failed update."""
     freezer.move_to(FIXTURE_TIME)
