@@ -185,6 +185,7 @@ class IdokepRadarCard extends HTMLElement {
         latest: "Most",
         map: "Időkép radartérkép",
         provider: "Adatforrások:",
+        basemap: "Alaptérkép:",
         license: "Licenc:",
         noData: "Nem sikerült betölteni a radart.",
         imageError: "A radarkép nem érhető el.",
@@ -201,6 +202,7 @@ class IdokepRadarCard extends HTMLElement {
         latest: "Latest",
         map: "Időkép radar map",
         provider: "Data sources:",
+        basemap: "Base map:",
         license: "License:",
         noData: "Could not load radar data.",
         imageError: "Radar image is unavailable.",
@@ -402,6 +404,8 @@ class IdokepRadarCard extends HTMLElement {
           <a href="https://www.idokep.hu" target="_blank" rel="noopener noreferrer">Időkép</a>,
           <a href="https://www.met.hu/" target="_blank" rel="noopener noreferrer">HungaroMet</a>,
           <a href="https://www.eumetnet.eu/observations/weather-radar-network/" target="_blank" rel="noopener noreferrer">EUMETNET OPERA</a>.
+          ${this._t("basemap")}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.
           ${this._t("license")}
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
         </div>
