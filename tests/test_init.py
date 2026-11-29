@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+
 import aiohttp
 import pytest
 from homeassistant import config_entries
@@ -13,6 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.idokep import DATA_RUNTIME, get_entry_data
+from custom_components.idokep import sensor as sensor_module
 from custom_components.idokep.const import (
     CONF_LOCATION_COORDINATES,
     CONF_STATION_ID,
@@ -601,6 +604,29 @@ async def test_warning_forecast_sensor(hass: HomeAssistant, fake_idokep) -> None
         "Sok eső",
         "Szeles nap",
     ]
+
+
+async def test_warning_forecast_uses_budapest_date_at_timezone_boundary(
+    freezer, monkeypatch
+) -> None:
+    """A local timezone on the previous date still sees Budapest's current hazard."""
+    freezer.move_to("2026-11-18T07:30:00+00:00")
+    monkeypatch.setattr(
+        sensor_module.dt_util,
+        "get_default_time_zone",
+        lambda: ZoneInfo("America/Los_Angeles"),
+    )
+
+    assert (
+        sensor_module._today_hazard(
+            {
+                "hazards": [
+                    {"date": "2026-11-18", "description": "Szeles nap"},
+                ]
+            }
+        )
+        == "Szeles nap"
+    )
 
 
 async def test_alert_sensors_on_a_calm_day(hass: HomeAssistant, fake_idokep) -> None:
