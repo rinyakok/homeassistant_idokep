@@ -88,6 +88,10 @@ Az élő `GET` végpont válasza a település- és állomásmetaadatokat (`hely
 
 Az integráció a mentett user azonosítóval 10 percenként kéri le a mezőlistában szereplő mérési adatokat, és a legnagyobb időbélyegű rekord értékeit teszi elérhetővé állomási szenzorokként.
 
+Az időbélyeg feldolgozásakor az integráció nemnegatív egész Unix-másodpercet
+fogad el (egész számként vagy számjegyeket tartalmazó szövegként), és kihagyja
+a tört, nem numerikus, illetve a dátumként nem reprezentálható értékeket.
+
 | API-mező | Jelentés | Példaérték egy visszakapott rekordban | APK-válaszmodell |
 |---|---|---:|---|
 | `hom` | hőmérséklet | `-0.16` | `temperature` |

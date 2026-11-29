@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -68,6 +68,29 @@ def _station_id(payload: dict[str, Any]) -> str | None:
     return station_id or None
 
 
+def _parse_station_timestamp(value: Any) -> int | None:
+    """Parse an integer Unix timestamp and reject invalid or out-of-range data."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        timestamp = value
+    elif isinstance(value, str) and value.strip().isascii() and value.strip().isdigit():
+        try:
+            timestamp = int(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+
+    if timestamp < 0:
+        return None
+    try:
+        datetime.fromtimestamp(timestamp, UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return timestamp
+
+
 async def async_fetch_station_profile(
     session: aiohttp.ClientSession,
     user: str,
@@ -116,12 +139,8 @@ def _latest_measurements(
     for record in records:
         if not isinstance(record, dict):
             continue
-        raw_timestamp = record.get("timestamp")
-        if isinstance(raw_timestamp, bool):
-            continue
-        try:
-            record_timestamp = int(raw_timestamp)
-        except (TypeError, ValueError):
+        record_timestamp = _parse_station_timestamp(record.get("timestamp"))
+        if record_timestamp is None:
             continue
         if timestamp is not None and record_timestamp <= timestamp:
             continue

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -37,7 +38,11 @@ from .const import (
     CONF_STATION_PLACE,
     CONF_STATION_USER,
 )
-from .coordinator import API_ALERT_TYPES, WeatherUpdateCoordinator
+from .coordinator import (
+    API_ALERT_TYPES,
+    BUDAPEST_TZ_NAME,
+    WeatherUpdateCoordinator,
+)
 from .entity import idokep_device_info, idokep_station_device_info
 from .station import StationUpdateCoordinator
 
@@ -59,7 +64,7 @@ class IdokepStationSensorEntityDescription(SensorEntityDescription):
 
 def _today_hazard(data: dict[str, Any]) -> str | None:
     """Return today's hazard note ("Szeles nap"), or None."""
-    today = dt_util.now(dt_util.get_default_time_zone()).date().isoformat()
+    today = dt_util.now(ZoneInfo(BUDAPEST_TZ_NAME)).date().isoformat()
     notes = [
         h["description"] for h in data.get(ATTR_API_HAZARDS, []) if h["date"] == today
     ]
