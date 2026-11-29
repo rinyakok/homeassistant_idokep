@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import timedelta
@@ -29,7 +30,9 @@ RADAR_API_PATH = f"/api/{DOMAIN}/radar"
 RADAR_TILE_API_PATH = f"/api/{DOMAIN}/radar/tile"
 RADAR_CARD_RESOURCE_PATH = f"/{DOMAIN}/idokep-radar-card.js"
 RADAR_COUNTRY_MASK_PATH = "/assets/radarterkep/hungary-inverse.geojson"
+MAX_RADAR_INDEX_BYTES = 2 * 1024 * 1024
 MAX_RADAR_ASSET_BYTES = 4 * 1024 * 1024
+RADAR_READ_CHUNK_BYTES = 64 * 1024
 _RADAR_ASSET_PATTERN = re.compile(
     r"(?:/radar/eu/[A-Za-z0-9_./{}-]+\.(?:png|webp)"
     r"|/assets/radarterkep/hungary-inverse\.geojson)"
@@ -38,17 +41,17 @@ _RADAR_TILE_QUERY_SAFE = "/{}"
 
 
 async def _read_limited_response(
-    response: aiohttp.ClientResponse,
+    response: aiohttp.ClientResponse, max_bytes: int
 ) -> bytes | None:
-    """Read at most the configured asset limit plus one byte."""
+    """Read at most the configured limit plus one byte."""
     body = bytearray()
-    while len(body) <= MAX_RADAR_ASSET_BYTES:
-        remaining = MAX_RADAR_ASSET_BYTES + 1 - len(body)
-        chunk = await response.content.read(min(64 * 1024, remaining))
+    while len(body) <= max_bytes:
+        remaining = max_bytes + 1 - len(body)
+        chunk = await response.content.read(min(RADAR_READ_CHUNK_BYTES, remaining))
         if not chunk:
             return bytes(body)
         body.extend(chunk)
-        if len(body) > MAX_RADAR_ASSET_BYTES:
+        if len(body) > max_bytes:
             return None
     return None
 
@@ -202,7 +205,17 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 RADAR_INDEX_URL, timeout=RADAR_REQUEST_TIMEOUT
             ) as response:
                 response.raise_for_status()
-                payload = await response.json()
+                if (
+                    response.content_length is not None
+                    and response.content_length > MAX_RADAR_INDEX_BYTES
+                ):
+                    raise UpdateFailed("Időkép radar index is too large")
+                body = await _read_limited_response(response, MAX_RADAR_INDEX_BYTES)
+                if body is None:
+                    raise UpdateFailed("Időkép radar index is too large")
+                payload = json.loads(body)
+        except UpdateFailed:
+            raise
         except (aiohttp.ClientError, TimeoutError, TypeError, ValueError) as err:
             raise UpdateFailed(f"Error fetching Időkép radar index: {err}") from err
         return _process_radar_index(payload)
@@ -284,7 +297,7 @@ class RadarTileView(HomeAssistantView):
                     and response.content_length > MAX_RADAR_ASSET_BYTES
                 ):
                     return self.json({"error": "Radar asset is too large"}, 502)
-                body = await _read_limited_response(response)
+                body = await _read_limited_response(response, MAX_RADAR_ASSET_BYTES)
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.warning("Unable to fetch Időkép radar asset %s: %s", path, err)
             return self.json({"error": "Unable to fetch radar asset"}, 502)
