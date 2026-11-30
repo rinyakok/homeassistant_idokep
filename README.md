@@ -126,7 +126,7 @@ type: custom:idokep-radar
 entity: weather.idokep_erd
 ```
 
-The `view` option accepts `default` (the existing fixed view, also the default when omitted) or `idokep` (fit to the same Hungary bounds as Időkép's radar page):
+The `view` option accepts `default` or `idokep`. Both use the same zoom and Hungary bounds as Időkép's radar page; `idokep` additionally uses a darkened grayscale basemap, highlights Hungary, and displays the Időkép wordmark watermark. The basemap remains OpenStreetMap rather than Időkép's proprietary one:
 
 ```yaml
 type: custom:idokep-radar
@@ -516,7 +516,7 @@ type: custom:idokep-radar
 entity: weather.idokep_erd
 ```
 
-Alapértelmezés szerint a kártya megtartja a korábbi, fix nézetet. Ha az Időkép radartérképéhez hasonlóan Magyarországra szeretnéd illeszteni a térképet, add meg a `view: idokep` beállítást:
+Mindkét nézet azonos nagyítást és Magyarország-kivágást használ. A sötétített, szürkeárnyalatos stílushoz, az országkiemeléshez és az Időkép-vízjelhez add meg a `view: idokep` beállítást:
 
 ```yaml
 type: custom:idokep-radar

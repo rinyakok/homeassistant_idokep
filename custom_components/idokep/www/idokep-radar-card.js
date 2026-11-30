@@ -1,4 +1,3 @@
-const DEFAULT_RADAR_ZOOM = 7;
 const IDOKEP_RADAR_BOUNDS = {
   west: 16.11,
   south: 45.74,
@@ -545,27 +544,23 @@ class IdokepRadarCard extends HTMLElement {
   _viewOrigin() {
     const width = this._map?.clientWidth || 900;
     const height = this._map?.clientHeight || 440;
-    let zoom = DEFAULT_RADAR_ZOOM;
-    let center = this._worldPixel(19.2, 47.3, zoom);
-    if (this._config?.view === "idokep") {
-      const { west, south, east, north } = IDOKEP_RADAR_BOUNDS;
-      const northWest = this._worldPixel(west, north, 0);
-      const southEast = this._worldPixel(east, south, 0);
-      const padding = 10;
-      zoom = Math.max(
-        0,
-        Math.min(
-          19,
-          Math.log2((width - padding * 2) / (southEast.x - northWest.x)),
-          Math.log2((height - padding * 2) / (southEast.y - northWest.y)),
-        ),
-      );
-      const scale = 2 ** zoom;
-      center = {
-        x: ((northWest.x + southEast.x) / 2) * scale,
-        y: ((northWest.y + southEast.y) / 2) * scale,
-      };
-    }
+    const { west, south, east, north } = IDOKEP_RADAR_BOUNDS;
+    const northWest = this._worldPixel(west, north, 0);
+    const southEast = this._worldPixel(east, south, 0);
+    const padding = 10;
+    const zoom = Math.max(
+      0,
+      Math.min(
+        19,
+        Math.log2((width - padding * 2) / (southEast.x - northWest.x)),
+        Math.log2((height - padding * 2) / (southEast.y - northWest.y)),
+      ),
+    );
+    const scale = 2 ** zoom;
+    const center = {
+      x: ((northWest.x + southEast.x) / 2) * scale,
+      y: ((northWest.y + southEast.y) / 2) * scale,
+    };
     return {
       x: center.x - width / 2,
       y: center.y - height / 2,
