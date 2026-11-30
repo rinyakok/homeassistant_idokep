@@ -21,6 +21,12 @@ class IdokepRadarCard extends HTMLElement {
     this._playing = false;
     this._timer = null;
     this._zoomOffset = 0;
+    this._panX = 0;
+    this._panY = 0;
+    this._basePanX = 0;
+    this._basePanY = 0;
+    this._layerPanX = 0;
+    this._layerPanY = 0;
     this._objectUrls = new Map();
     this._urlOrder = [];
     this._coverageUrls = new Map();
@@ -351,6 +357,8 @@ class IdokepRadarCard extends HTMLElement {
         .title { flex:1; font-size:16px; font-weight:600; }
         .status { padding:4px 8px; border-radius:12px; background:var(--secondary-background-color, #eef2f5); color:var(--secondary-text-color); font-size:11px; }
         .map { position:relative; overflow:hidden; width:100%; height:clamp(280px, 52vw, 520px); background:#dce4e7; isolation:isolate; }
+        .map.can-pan { cursor:grab; touch-action:none; }
+        .map.dragging { cursor:grabbing; }
         .base, .coverage-layers, .radar-layers { position:absolute; inset:0; overflow:hidden; }
         .base { background:#e8ece8; }
         .base img { position:absolute; width:256px; height:256px; max-width:none; user-select:none; }
@@ -437,11 +445,74 @@ class IdokepRadarCard extends HTMLElement {
       "wheel",
       (event) => {
         if (event.ctrlKey || event.deltaY === 0) return;
+        if (
+          event.target instanceof Element &&
+          event.target.closest(".zoom-controls, .map-credit")
+        ) {
+          return;
+        }
         event.preventDefault();
-        this._zoomBy(event.deltaY < 0 ? 1 : -1);
+        const bounds = this._map.getBoundingClientRect();
+        this._zoomBy(event.deltaY < 0 ? 1 : -1, {
+          x: event.clientX - bounds.left,
+          y: event.clientY - bounds.top,
+        });
       },
       { passive: false },
     );
+    let drag = null;
+    this._map.addEventListener("pointerdown", (event) => {
+      if (
+        event.button !== 0 ||
+        !event.isPrimary ||
+        !this._canPan() ||
+        !(event.target instanceof Element) ||
+        event.target.closest(".zoom-controls, .map-credit")
+      ) {
+        return;
+      }
+      drag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        panX: this._panX,
+        panY: this._panY,
+      };
+      this._map.setPointerCapture(event.pointerId);
+      this._map.classList.add("dragging");
+      event.preventDefault();
+    });
+    this._map.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      this._panX = drag.panX + event.clientX - drag.startX;
+      this._panY = drag.panY + event.clientY - drag.startY;
+      const base = this.shadowRoot.querySelector(".base");
+      if (base) {
+        base.style.transform = `translate(${this._panX - this._basePanX}px, ${this._panY - this._basePanY}px)`;
+      }
+      const layerOffsetX = this._panX - this._layerPanX;
+      const layerOffsetY = this._panY - this._layerPanY;
+      for (const layer of this.shadowRoot.querySelectorAll(
+        ".coverage-layers, .radar-layers, .country-highlight, .country-mask",
+      )) {
+        layer.style.transform = `translate(${layerOffsetX}px, ${layerOffsetY}px)`;
+      }
+      this._drawLocationMarker();
+    });
+    const finishPan = (event) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const moved = this._panX !== drag.panX || this._panY !== drag.panY;
+      const pointerId = drag.pointerId;
+      drag = null;
+      this._map.classList.remove("dragging");
+      if (moved) this._renderBaseTiles();
+      if (this._map.hasPointerCapture(pointerId)) {
+        this._map.releasePointerCapture(pointerId);
+      }
+    };
+    this._map.addEventListener("pointerup", finishPan);
+    this._map.addEventListener("pointercancel", finishPan);
+    this._map.addEventListener("lostpointercapture", finishPan);
     this.shadowRoot.querySelector(".zoom-in").addEventListener("click", () => {
       this._zoomBy(1);
     });
@@ -571,9 +642,18 @@ class IdokepRadarCard extends HTMLElement {
       range.value = String(Math.min(this._frameIndex, Math.max(0, frames.length - 1)));
       range.disabled = frames.length < 2;
     }
-    const zoom = this._viewOrigin().zoom;
-    if (zoomIn) zoomIn.disabled = zoom >= MAX_MAP_ZOOM;
-    if (zoomOut) zoomOut.disabled = zoom <= MIN_MAP_ZOOM;
+    const origin = this._viewOrigin();
+    if (zoomIn) zoomIn.disabled = origin.zoom >= MAX_MAP_ZOOM;
+    if (zoomOut) zoomOut.disabled = origin.zoom <= MIN_MAP_ZOOM;
+    this._map?.classList.toggle(
+      "can-pan",
+      origin.zoom > Math.max(MIN_MAP_ZOOM, origin.fitZoom) + 0.01,
+    );
+  }
+
+  _canPan() {
+    const origin = this._viewOrigin();
+    return origin.zoom > Math.max(MIN_MAP_ZOOM, origin.fitZoom) + 0.01;
   }
 
   _observeMap() {
@@ -582,6 +662,7 @@ class IdokepRadarCard extends HTMLElement {
       this._renderBaseTiles();
       this._positionLayers();
       this._drawLocationMarker();
+      this._updateControls();
     });
     this._resizeObserver.observe(this._map);
     this._renderBaseTiles();
@@ -597,7 +678,7 @@ class IdokepRadarCard extends HTMLElement {
     };
   }
 
-  _viewOrigin() {
+  _viewOrigin(ignorePan = false) {
     const width = this._map?.clientWidth || 900;
     const height = this._map?.clientHeight || 440;
     const { west, south, east, north } = IDOKEP_RADAR_BOUNDS;
@@ -621,9 +702,11 @@ class IdokepRadarCard extends HTMLElement {
       x: ((northWest.x + southEast.x) / 2) * scale,
       y: ((northWest.y + southEast.y) / 2) * scale,
     };
+    const panX = ignorePan ? 0 : this._panX;
+    const panY = ignorePan ? 0 : this._panY;
     return {
-      x: center.x - width / 2,
-      y: center.y - height / 2,
+      x: center.x - width / 2 - panX,
+      y: center.y - height / 2 - panY,
       width,
       height,
       zoom,
@@ -631,7 +714,7 @@ class IdokepRadarCard extends HTMLElement {
     };
   }
 
-  _zoomBy(delta) {
+  _zoomBy(delta, anchor) {
     const origin = this._viewOrigin();
     const currentZoom = origin.zoom;
     const nextZoom = Math.max(
@@ -639,7 +722,22 @@ class IdokepRadarCard extends HTMLElement {
       Math.min(MAX_MAP_ZOOM, currentZoom + delta),
     );
     if (nextZoom === currentZoom) return;
+    const point = anchor || {
+      x: origin.width / 2,
+      y: origin.height / 2,
+    };
+    const scale = 2 ** (nextZoom - currentZoom);
+    const worldX = (origin.x + point.x) * scale;
+    const worldY = (origin.y + point.y) * scale;
     this._zoomOffset = nextZoom - origin.fitZoom;
+    const baseOrigin = this._viewOrigin(true);
+    if (nextZoom <= Math.max(MIN_MAP_ZOOM, origin.fitZoom) + 0.01) {
+      this._panX = 0;
+      this._panY = 0;
+    } else {
+      this._panX = baseOrigin.x - (worldX - point.x);
+      this._panY = baseOrigin.y - (worldY - point.y);
+    }
     this._renderBaseTiles();
     this._positionLayers();
     this._drawCountryHighlight();
@@ -680,6 +778,9 @@ class IdokepRadarCard extends HTMLElement {
     const base = this.shadowRoot.querySelector(".base");
     if (!base) return;
     base.replaceChildren();
+    base.style.transform = "";
+    this._basePanX = this._panX;
+    this._basePanY = this._panY;
     const origin = this._viewOrigin();
     const zoom = origin.zoom;
     const tileZoom = Math.floor(zoom);
@@ -712,6 +813,14 @@ class IdokepRadarCard extends HTMLElement {
       ".coverage-layers, .radar-layers",
     );
     if (!layers.length) return;
+    for (const layer of layers) layer.style.transform = "";
+    for (const canvas of this.shadowRoot.querySelectorAll(
+      ".country-highlight, .country-mask",
+    )) {
+      canvas.style.transform = "";
+    }
+    this._layerPanX = this._panX;
+    this._layerPanY = this._panY;
     for (const img of [...layers].flatMap((layer) =>
       [...layer.querySelectorAll("img")],
     )) {
