@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -93,6 +94,16 @@ async def _start_station_flow(hass: HomeAssistant, user: str):
     )
 
 
+async def _start_reconfigure_flow(hass: HomeAssistant, entry: MockConfigEntry):
+    return await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+
+
 # --- Entities ----------------------------------------------------------------
 
 
@@ -136,16 +147,16 @@ async def test_entities_of_a_new_location(hass: HomeAssistant, fake_idokep) -> N
     } == {
         f"{entry.entry_id}_alert_{type_code}": (f"sensor.idokep_erd_{name}")
         for type_code, name in {
-            "zivatar": "zivatar_riasztas",
-            "szel": "szelriasztas",
-            "eso": "esoriasztas",
-            "onoseso": "onos_eso_riasztas",
-            "hofuvas": "hofuvas_riasztas",
-            "ho": "ho_riasztas",
-            "kod": "kodriasztas",
-            "fagy": "fagyriasztas",
-            "meleg": "melegriasztas",
-            "other": "egyeb_riasztas",
+            "zivatar": "thunderstorm_alert",
+            "szel": "wind_alert",
+            "eso": "rain_alert",
+            "onoseso": "freezing_rain_alert",
+            "hofuvas": "blowing_snow_alert",
+            "ho": "snow_alert",
+            "kod": "fog_alert",
+            "fagy": "frost_alert",
+            "meleg": "heat_alert",
+            "other": "other_alerts",
         }.items()
     }
 
@@ -167,7 +178,7 @@ async def test_two_locations(hass: HomeAssistant, fake_idokep) -> None:
     assert hass.states.get("weather.idokep_erd") is not None
     assert hass.states.get("weather.idokep_gyor") is not None
     assert hass.states.get("sensor.idokep_gyor_temperature").state == "14"
-    assert any(url.endswith("/Győr") for url in fake_idokep.requested)
+    assert any(url.endswith("/Gy%C5%91r/") for url in fake_idokep.requested)
 
 
 @pytest.mark.parametrize("run", range(5))
@@ -414,7 +425,7 @@ async def test_station_reconfigure_updates_user_and_station(
             "id": "660658",
         }
     )
-    result = await entry.start_reconfigure_flow(hass)
+    result = await _start_reconfigure_flow(hass, entry)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_STATION_USER: "fonandi"}
@@ -434,7 +445,7 @@ async def test_station_reconfigure_updates_user_and_station(
 
 
 async def _reconfigure(hass: HomeAssistant, entry: MockConfigEntry, location: str):
-    result = await entry.start_reconfigure_flow(hass)
+    result = await _start_reconfigure_flow(hass, entry)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"location": location}
@@ -460,7 +471,7 @@ async def test_reconfigure_keeps_entity_ids(hass: HomeAssistant, fake_idokep) ->
     registry = er.async_get(hass)
     weather = registry.async_get("weather.idokep_erd")
     assert weather.unique_id == f"{entry.entry_id}_weather_gyor"
-    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 19
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 20
     assert hass.states.get("weather.idokep_erd") is not None
     assert sum("/api/city/" in url for url in fake_idokep.requested) == 1
     assert any(
@@ -612,9 +623,12 @@ async def test_warning_forecast_uses_budapest_date_at_timezone_boundary(
     """A local timezone on the previous date still sees Budapest's current hazard."""
     freezer.move_to("2026-11-18T07:30:00+00:00")
     monkeypatch.setattr(
-        sensor_module.dt_util,
-        "get_default_time_zone",
-        lambda: ZoneInfo("America/Los_Angeles"),
+        sensor_module,
+        "dt_util",
+        SimpleNamespace(
+            now=sensor_module.dt_util.now,
+            get_default_time_zone=lambda: ZoneInfo("America/Los_Angeles"),
+        ),
     )
 
     assert (
@@ -663,7 +677,7 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
     }
     await _setup(hass)
 
-    wind = hass.states.get("sensor.idokep_erd_szelriasztas")
+    wind = hass.states.get("sensor.idokep_erd_wind_alert")
     assert wind.state == "yellow"
     assert wind.attributes == {
         "type": "wind",
@@ -674,13 +688,13 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
         "periods": ["now", "today"],
     }
 
-    thunderstorm = hass.states.get("sensor.idokep_erd_zivatar_riasztas")
+    thunderstorm = hass.states.get("sensor.idokep_erd_thunderstorm_alert")
     assert thunderstorm.state == "red"
     assert thunderstorm.attributes["level"] == 3
     assert thunderstorm.attributes["now_level"] == 2
     assert thunderstorm.attributes["today_level"] == 3
 
-    other = hass.states.get("sensor.idokep_erd_egyeb_riasztas")
+    other = hass.states.get("sensor.idokep_erd_other_alerts")
     assert other.state == "red"
     assert other.attributes == {
         "alert_data_available": True,
@@ -711,9 +725,9 @@ async def test_invalid_alert_data_keeps_weather_entities_available(
 
     assert hass.states.get("sensor.idokep_erd_temperature").state == "14"
     assert hass.states.get("weather.idokep_erd").state == "cloudy"
-    assert hass.states.get("sensor.idokep_erd_zivatar_riasztas").state == "unknown"
+    assert hass.states.get("sensor.idokep_erd_thunderstorm_alert").state == "unknown"
     assert (
-        hass.states.get("sensor.idokep_erd_zivatar_riasztas").attributes[
+        hass.states.get("sensor.idokep_erd_thunderstorm_alert").attributes[
             "alert_data_available"
         ]
         is False

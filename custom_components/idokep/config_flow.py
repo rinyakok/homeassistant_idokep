@@ -82,6 +82,8 @@ async def async_validate_location(hass: HomeAssistant, location: str) -> str:
             await async_request_headers(hass),
         )
     except UpdateFailed as err:
+        if isinstance(err.__cause__, (aiohttp.ClientError, TimeoutError)):
+            raise LocationError("cannot_connect") from err
         raise LocationError("location_not_found") from err
     except (aiohttp.ClientError, TimeoutError) as err:
         raise LocationError("cannot_connect") from err
