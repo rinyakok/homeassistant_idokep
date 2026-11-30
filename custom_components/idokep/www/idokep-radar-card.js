@@ -342,7 +342,7 @@ class IdokepRadarCard extends HTMLElement {
         .base, .coverage-layers, .radar-layers { position:absolute; inset:0; overflow:hidden; }
         .base { background:#e8ece8; }
         .base img { position:absolute; width:256px; height:256px; max-width:none; user-select:none; }
-        .map.idokep-view .base img { filter:grayscale(.45) brightness(.98) contrast(.9); }
+        .map.idokep-view .base img { filter:grayscale(1) brightness(.72) contrast(1.08); }
         .coverage-layers img, .radar-layers img { position:absolute; max-width:none; user-select:none; pointer-events:none; }
         .country-highlight { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
         .country-mask { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -722,7 +722,7 @@ class IdokepRadarCard extends HTMLElement {
       else context.lineTo(x, y);
     });
     context.closePath();
-    context.fillStyle = "rgba(236, 255, 252, 0.28)";
+    context.fillStyle = "rgba(232, 239, 242, 0.32)";
     context.fill();
     context.strokeStyle = "#2e3c3e";
     context.lineWidth = 1;
