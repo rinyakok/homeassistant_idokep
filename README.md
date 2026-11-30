@@ -140,7 +140,7 @@ entity: weather.idokep_erd
 view: idokep
 ```
 
-The card shows the latest hour of radar observations, playback controls, and available forecast frames. Animation starts automatically after the radar frames load; use the play/pause button to control it. Zoom with the `+`/`−` buttons in the map's top-right corner or the mouse wheel. OpenStreetMap is credited as © OpenStreetMap contributors. Radar data attribution links to Időkép, HungaroMet, and EUMETNET OPERA under CC BY 4.0. Location coordinates are fetched when adding or reconfiguring an entry; existing entries need to be reconfigured once to populate them. If no usable coordinates are available, the marker remains hidden.
+The card shows the latest hour of radar observations, playback controls, and available forecast frames. Animation starts automatically after the radar frames load; use the play/pause button to control it. The mouse wheel zooms toward the pointer; the `+`/`−` buttons zoom toward the map center. Drag the map to pan when zoomed in. OpenStreetMap is credited as © OpenStreetMap contributors. Radar data attribution links to Időkép, HungaroMet, and EUMETNET OPERA under CC BY 4.0. Location coordinates are fetched when adding or reconfiguring an entry; existing entries need to be reconfigured once to populate them. If no usable coordinates are available, the marker remains hidden.
 
 ---
 
@@ -536,7 +536,7 @@ entity: weather.idokep_erd
 view: idokep
 ```
 
-A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. A képkockák betöltése után az animáció automatikusan elindul; a lejátszás/szünet gombbal vezérelheted. Nagyítani és kicsinyíteni a térkép jobb felső sarkában lévő `+`/`−` gombokkal vagy az egérgörgővel lehet. Az alaptérkép az OpenStreetMap, feltüntetése: © OpenStreetMap contributors. A radar adatforrása az Időkép, a HungaroMet és az EUMETNET OPERA, CC BY 4.0 licenc alatt. A helyjelölő koordinátáit az integráció a település hozzáadásakor vagy újrakonfigurálásakor kéri le; a régi bejegyzéseket egyszer újra kell konfigurálni. Ha nincs használható koordináta, a jelölő rejtve marad.
+A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. A képkockák betöltése után az animáció automatikusan elindul; a lejátszás/szünet gombbal vezérelheted. Az egérgörgő a kurzor alatti pontra nagyít vagy kicsinyít, a térkép jobb felső sarkában lévő `+`/`−` gombok pedig a térkép középpontjára. Nagyítás után húzd a térképet az egérrel vagy érintőképernyőn az ujjaddal a mozgatáshoz. Az alaptérkép az OpenStreetMap, feltüntetése: © OpenStreetMap contributors. A radar adatforrása az Időkép, a HungaroMet és az EUMETNET OPERA, CC BY 4.0 licenc alatt. A helyjelölő koordinátáit az integráció a település hozzáadásakor vagy újrakonfigurálásakor kéri le; a régi bejegyzéseket egyszer újra kell konfigurálni. Ha nincs használható koordináta, a jelölő rejtve marad.
 
 <a id="gyik"></a>
 
