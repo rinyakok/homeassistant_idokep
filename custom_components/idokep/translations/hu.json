@@ -2,6 +2,13 @@
   "config": {
     "step": {
       "user": {
+        "title": "Időkép adatforrás hozzáadása",
+        "menu_options": {
+          "location": "Településes időjárás",
+          "station_user": "Időjárás-állomás"
+        }
+      },
+      "location": {
         "title": "Időkép helyszín hozzáadása",
         "description": "Add meg a település nevét úgy, ahogy az idokep.hu-n szerepel, például Érd vagy Balatonfüred.",
         "data": {
@@ -11,9 +18,23 @@
           "location": "Település neve. Az ékezet elhagyható: az \"erd\" is Érdet jelenti."
         }
       },
+      "station_user": {
+        "title": "Állomás felhasználója",
+        "description": "Add meg annak az Időkép-felhasználónak az azonosítóját, akihez az állomás tartozik.",
+        "data": {
+          "station_user": "Időkép user azonosító"
+        }
+      },
+      "station": {
+        "title": "Állomás kiválasztása",
+        "description": "Az API ezt az állomást találta a megadott felhasználóhoz.",
+        "data": {
+          "station_id": "Időjárás-állomás"
+        }
+      },
       "reconfigure": {
-        "title": "Helyszín módosítása",
-        "description": "Az entitásazonosítók nem változnak, így a vezérlőpultok és az automatizálások tovább működnek.",
+        "title": "Beállítás módosítása",
+        "description": "A településes bejegyzéseknél az entitásazonosítók nem változnak.",
         "data": {
           "location": "Helyszín"
         },
@@ -24,11 +45,15 @@
     },
     "error": {
       "cannot_connect": "Nem sikerült csatlakozni az idokep.hu-hoz. Próbáld újra később.",
-      "location_not_found": "Ehhez a helyszínhez nincs időjárási adat az idokep.hu-n.",
-      "location_fallback": "Ezt a települést az idokep.hu nem ismeri, helyette ezt mutatja: {shown}. Ellenőrizd az írásmódot."
+      "location_not_found": "Ehhez a helyszínhez nincs időjárási adat az Időkép API-ban.",
+      "location_fallback": "Ezt a települést az Időkép API nem ismeri, helyette ezt adja vissza: {shown}. Ellenőrizd az írásmódot.",
+      "invalid_station_user": "Adj meg egy Időkép-felhasználói azonosítót.",
+      "station_not_found": "Ehhez a felhasználóhoz nem található időjárás-állomás.",
+      "invalid_station_response": "Az Időkép állomás API válasza nem értelmezhető.",
+      "invalid_station_selection": "Érvénytelen állomásválasztás. Próbáld újra."
     },
     "abort": {
-      "already_configured": "Ez a helyszín már hozzá van adva.",
+      "already_configured": "Ez a helyszín vagy állomás már hozzá van adva.",
       "reconfigure_successful": "A helyszín módosult."
     }
   },
@@ -54,6 +79,60 @@
       },
       "warning_forecast": {
         "name": "Figyelmeztető előrejelzés"
+      },
+      "alert_zivatar": {
+        "name": "Zivatar riasztás"
+      },
+      "alert_szel": {
+        "name": "Szélriasztás"
+      },
+      "alert_eso": {
+        "name": "Esőriasztás"
+      },
+      "alert_onoseso": {
+        "name": "Ónos eső riasztás"
+      },
+      "alert_hofuvas": {
+        "name": "Hófúvás riasztás"
+      },
+      "alert_ho": {
+        "name": "Hó riasztás"
+      },
+      "alert_kod": {
+        "name": "Ködriasztás"
+      },
+      "alert_fagy": {
+        "name": "Fagyriasztás"
+      },
+      "alert_meleg": {
+        "name": "Melegriasztás"
+      },
+      "alert_other": {
+        "name": "Egyéb riasztás"
+      },
+      "station_temperature": {
+        "name": "Állomási hőmérséklet"
+      },
+      "station_pressure": {
+        "name": "Állomási légnyomás"
+      },
+      "station_wind_direction": {
+        "name": "Állomási szélirány"
+      },
+      "station_wind_speed": {
+        "name": "Állomási szélerő"
+      },
+      "station_wind_gust": {
+        "name": "Állomási széllökés"
+      },
+      "station_humidity": {
+        "name": "Állomási páratartalom"
+      },
+      "station_rain_intensity": {
+        "name": "Állomási csapadékintenzitás"
+      },
+      "station_daily_rain": {
+        "name": "Állomási 24 órás csapadék"
       }
     },
     "binary_sensor": {
@@ -62,18 +141,6 @@
       },
       "storm_expected_1h": {
         "name": "Zivatar a következő órában"
-      },
-      "weather_alert": {
-        "name": "Időjárási riasztás"
-      },
-      "alert_yellow": {
-        "name": "Sárga riasztás"
-      },
-      "alert_orange": {
-        "name": "Narancs riasztás"
-      },
-      "alert_red": {
-        "name": "Piros riasztás"
       }
     }
   },
@@ -81,10 +148,14 @@
     "step": {
       "init": {
         "title": "Időkép beállítások",
-        "description": "A 30 napos előrejelzéshez frissítésenként eggyel több oldalt kell letölteni az idokep.hu-ról.",
+        "description": "Az Időkép alkalmazás API-ja legfeljebb 21 napi előrejelzést biztosít.",
         "data": {
           "forecast_days": "Napi előrejelzés"
         }
+      },
+      "station": {
+        "title": "Állomás beállításai",
+        "description": "Az állomás felhasználója a bejegyzés újrakonfigurálásával módosítható."
       }
     }
   },
@@ -92,7 +163,7 @@
     "forecast_days": {
       "options": {
         "15": "15 nap",
-        "30": "30 nap"
+        "21": "21 nap"
       }
     }
   }

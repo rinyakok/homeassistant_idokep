@@ -1,12 +1,15 @@
 version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-  - package-ecosystem: pip
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+updates: []
+
+# Version updates are disabled. Restore the entries below to re-enable them.
+# updates:
+#   - package-ecosystem: github-actions
+#     directory: /
+#     schedule:
+#       interval: weekly
+#     open-pull-requests-limit: 5
+#   - package-ecosystem: pip
+#     directory: /
+#     schedule:
+#       interval: weekly
+#     open-pull-requests-limit: 5

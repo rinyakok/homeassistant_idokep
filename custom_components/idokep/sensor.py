@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -20,8 +21,9 @@ from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import IdokepConfigEntry
+from . import IdokepConfigEntry, IdokepStationData
 from .const import (
+    ATTR_API_ALERTS,
     ATTR_API_CONDITION,
     ATTR_API_CONDITION_HU,
     ATTR_API_CURRENT,
@@ -31,9 +33,18 @@ from .const import (
     ATTR_API_SUNRISE,
     ATTR_API_SUNSET,
     ATTRIBUTION,
+    CONF_STATION_ID,
+    CONF_STATION_NAME,
+    CONF_STATION_PLACE,
+    CONF_STATION_USER,
 )
-from .coordinator import WeatherUpdateCoordinator
-from .entity import idokep_device_info
+from .coordinator import (
+    API_ALERT_TYPES,
+    BUDAPEST_TZ_NAME,
+    WeatherUpdateCoordinator,
+)
+from .entity import idokep_device_info, idokep_station_device_info
+from .station import StationUpdateCoordinator
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -44,9 +55,16 @@ class IdokepSensorEntityDescription(SensorEntityDescription):
     attributes_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
 
 
+@dataclass(frozen=True, kw_only=True)
+class IdokepStationSensorEntityDescription(SensorEntityDescription):
+    """Describes a weather station measurement sensor."""
+
+    field: str
+
+
 def _today_hazard(data: dict[str, Any]) -> str | None:
     """Return today's hazard note ("Szeles nap"), or None."""
-    today = dt_util.now(dt_util.get_default_time_zone()).date().isoformat()
+    today = dt_util.now(ZoneInfo(BUDAPEST_TZ_NAME)).date().isoformat()
     notes = [
         h["description"] for h in data.get(ATTR_API_HAZARDS, []) if h["date"] == today
     ]
@@ -104,15 +122,183 @@ SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = (
 )
 
 
+def _alert_state(type_code: str) -> Callable[[dict[str, Any]], StateType]:
+    """Return the severity state for one Időkép alert type."""
+
+    def value(data: dict[str, Any]) -> StateType:
+        alerts = data[ATTR_API_ALERTS]
+        if alerts is None:
+            return None
+        return alerts[type_code]["severity"]
+
+    return value
+
+
+def _alert_attributes(type_code: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Return current and today's numeric levels for one alert type."""
+
+    def attributes(data: dict[str, Any]) -> dict[str, Any]:
+        alerts = data[ATTR_API_ALERTS]
+        if alerts is None:
+            return {"alert_data_available": False}
+        alert = alerts[type_code]
+        return {
+            "type": alert["type"],
+            "description": alert["description"],
+            "level": alert["level"],
+            "now_level": alert["now_level"],
+            "today_level": alert["today_level"],
+            "periods": alert["periods"],
+        }
+
+    return attributes
+
+
+def _other_alerts(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return active records with API types that have no dedicated sensor."""
+    alerts = data[ATTR_API_ALERTS]
+    if alerts is None:
+        return []
+    return [
+        {
+            "type_code": type_code,
+            "description": alert["description"],
+            "level": alert["level"],
+            "severity": alert["severity"],
+            "now_level": alert["now_level"],
+            "today_level": alert["today_level"],
+            "periods": alert["periods"],
+        }
+        for type_code, alert in alerts.items()
+        if type_code not in API_ALERT_TYPES and alert["level"] > 0
+    ]
+
+
+def _other_alert_state(data: dict[str, Any]) -> StateType:
+    """Return the highest severity for active, unrecognized alert types."""
+    alerts = data[ATTR_API_ALERTS]
+    if alerts is None:
+        return None
+    other_alerts = _other_alerts(data)
+    if not other_alerts:
+        return "none"
+    return max(other_alerts, key=lambda alert: alert["level"])["severity"]
+
+
+def _other_alert_attributes(data: dict[str, Any]) -> dict[str, Any]:
+    """Return details of active unrecognized alert types."""
+    if data[ATTR_API_ALERTS] is None:
+        return {"alert_data_available": False}
+    alerts = _other_alerts(data)
+    return {
+        "alert_data_available": True,
+        "alert_count": len(alerts),
+        "level": max((alert["level"] for alert in alerts), default=0),
+        "now_level": max((alert["now_level"] for alert in alerts), default=0),
+        "today_level": max((alert["today_level"] for alert in alerts), default=0),
+        "alerts": alerts,
+    }
+
+
+ALERT_SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = tuple(
+    IdokepSensorEntityDescription(
+        key=f"alert_{type_code}",
+        translation_key=f"alert_{type_code}",
+        icon="mdi:alert-outline",
+        value_fn=_alert_state(type_code),
+        attributes_fn=_alert_attributes(type_code),
+    )
+    for type_code in API_ALERT_TYPES
+) + (
+    IdokepSensorEntityDescription(
+        key="alert_other",
+        translation_key="alert_other",
+        icon="mdi:alert-outline",
+        value_fn=_other_alert_state,
+        attributes_fn=_other_alert_attributes,
+    ),
+)
+
+STATION_SENSOR_TYPES: tuple[IdokepStationSensorEntityDescription, ...] = (
+    IdokepStationSensorEntityDescription(
+        key="station_temperature",
+        translation_key="station_temperature",
+        field="hom",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_pressure",
+        translation_key="station_pressure",
+        field="p",
+        native_unit_of_measurement="hPa",
+        device_class=SensorDeviceClass.PRESSURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_direction",
+        translation_key="station_wind_direction",
+        field="szelirany",
+        native_unit_of_measurement="°",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_speed",
+        translation_key="station_wind_speed",
+        field="szelero",
+        native_unit_of_measurement="m/s",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_gust",
+        translation_key="station_wind_gust",
+        field="szellokes",
+        native_unit_of_measurement="m/s",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_humidity",
+        translation_key="station_humidity",
+        field="rh",
+        native_unit_of_measurement="%",
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_rain_intensity",
+        translation_key="station_rain_intensity",
+        field="csap1",
+        native_unit_of_measurement="mm/h",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_daily_rain",
+        translation_key="station_daily_rain",
+        field="csap24",
+        native_unit_of_measurement="mm",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: IdokepConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the sensors of one location."""
-    coordinator = entry.runtime_data.coordinator
+    """Set up sensors for one location or weather station."""
+    runtime = entry.runtime_data
+    if isinstance(runtime, IdokepStationData):
+        async_add_entities(
+            IdokepStationSensor(runtime.coordinator, description)
+            for description in STATION_SENSOR_TYPES
+        )
+        return
+    coordinator = runtime.coordinator
     async_add_entities(
-        IdokepSensor(coordinator, description) for description in SENSOR_TYPES
+        IdokepSensor(coordinator, description)
+        for description in (*SENSOR_TYPES, *ALERT_SENSOR_TYPES)
     )
 
 
@@ -146,3 +332,40 @@ class IdokepSensor(CoordinatorEntity[WeatherUpdateCoordinator], SensorEntity):
         if self.entity_description.attributes_fn is None:
             return None
         return self.entity_description.attributes_fn(self.coordinator.data)
+
+
+class IdokepStationSensor(CoordinatorEntity[StationUpdateCoordinator], SensorEntity):
+    """A measurement sensor from one Időkép weather station."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    entity_description: IdokepStationSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: StationUpdateCoordinator,
+        description: IdokepStationSensorEntityDescription,
+    ) -> None:
+        """Initialize the station sensor."""
+        super().__init__(coordinator)
+        self.entity_description = description
+        entry = coordinator.config_entry
+        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_device_info = idokep_station_device_info(entry)
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the most recent value for this measurement."""
+        return self.coordinator.data["measurements"].get(self.entity_description.field)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return station identity and measurement timestamp."""
+        entry = self.coordinator.config_entry
+        return {
+            CONF_STATION_USER: entry.data[CONF_STATION_USER],
+            CONF_STATION_ID: entry.data[CONF_STATION_ID],
+            CONF_STATION_NAME: entry.data[CONF_STATION_NAME],
+            CONF_STATION_PLACE: entry.data[CONF_STATION_PLACE],
+            "measurement_timestamp": self.coordinator.data["timestamp"],
+        }
