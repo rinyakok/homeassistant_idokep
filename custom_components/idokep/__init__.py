@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
@@ -35,7 +36,7 @@ from .radar import (
 from .station import StationUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-DATA_RUNTIME = f"{DOMAIN}_runtime"
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 OBSOLETE_ALERT_ENTITY_SUFFIXES = (
     "weather_alert",
     "alert_yellow",
@@ -67,14 +68,7 @@ class RadarRuntime:
     entry_ids: set[str]
 
 
-IdokepConfigEntry = ConfigEntry
-
-
-def get_entry_data(
-    hass: HomeAssistant, entry: ConfigEntry
-) -> IdokepData | IdokepStationData:
-    """Return the runtime data for a config entry."""
-    return hass.data[DATA_RUNTIME][entry.entry_id]
+IdokepConfigEntry = ConfigEntry[IdokepData | IdokepStationData]
 
 
 def _remove_obsolete_alert_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -101,9 +95,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bo
     if CONF_STATION_USER in entry.data:
         coordinator = StationUpdateCoordinator(hass, entry)
         await coordinator.async_config_entry_first_refresh()
-        hass.data.setdefault(DATA_RUNTIME, {})[entry.entry_id] = IdokepStationData(
-            coordinator
-        )
+        entry.runtime_data = IdokepStationData(coordinator)
         entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
         await hass.config_entries.async_forward_entry_setups(entry, STATION_PLATFORMS)
         return True
@@ -112,7 +104,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bo
     await coordinator.async_config_entry_first_refresh()
     _remove_obsolete_alert_entities(hass, entry)
 
-    hass.data.setdefault(DATA_RUNTIME, {})[entry.entry_id] = IdokepData(coordinator)
+    entry.runtime_data = IdokepData(coordinator)
     radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)
     if radar_runtime is None:
         radar_coordinator = RadarDataCoordinator(hass)
@@ -139,7 +131,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> b
     platforms = STATION_PLATFORMS if is_station else PLATFORMS
     unloaded = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unloaded:
-        hass.data[DATA_RUNTIME].pop(entry.entry_id, None)
         if is_station:
             return True
         radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)

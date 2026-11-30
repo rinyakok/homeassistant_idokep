@@ -236,7 +236,7 @@ def test_current_condition_uses_mapping_then_tens_digit_fallback(
     ("sky", "expected_title", "expected_condition"),
     [
         ("000", "nincs adat", None),
-        ("041", "eső", "rainy"),
+        ("041", "szitálás", "rainy"),
         ("064", "hófúvás havazással", "snowy"),
         ("090", "zivatar", "lightning-rainy"),
         ("310", "derült", "sunny"),
