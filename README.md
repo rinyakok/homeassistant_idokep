@@ -133,7 +133,7 @@ type: custom:idokep-radar
 view: idokep
 ```
 
-The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map and is credited in the card. Radar data attribution links to Időkép, HungaroMet and EUMETNET OPERA, with the CC BY 4.0 license. The `idokep` view uses a subdued, highlighted Hungary map and the Időkép wordmark watermark.
+The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map and is credited as © OpenStreetMap contributors. Radar data attribution links to Időkép, HungaroMet and EUMETNET OPERA, with the CC BY 4.0 license. The `idokep` view uses a subdued, highlighted Hungary map and the Időkép wordmark watermark.
 Set the optional `entity` to an Időkép weather entity to show its configured location on the map. Coordinates are fetched and saved when adding or reconfiguring a location; existing entries need to be reconfigured once to populate them. They are not fetched during normal weather updates or Home Assistant restarts. If the location page has no usable coordinates, the marker remains hidden.
 
 ---
@@ -523,7 +523,7 @@ type: custom:idokep-radar
 view: idokep
 ```
 
-A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép az OpenStreetMap, amelyet a kártya külön meg is jelöl. A radar adatforrásaként az Időkép, a HungaroMet és az EUMETNET OPERA szerepel CC BY 4.0 licencmegjelöléssel. Az `idokep` nézet visszafogottabb, Magyarországot kiemelő alaptérképet és Időkép-vízjelet használ.
+A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép az OpenStreetMap; a kártya a „© OpenStreetMap contributors” megjelölést jeleníti meg. A radar adatforrásaként az Időkép, a HungaroMet és az EUMETNET OPERA szerepel CC BY 4.0 licencmegjelöléssel. Az `idokep` nézet visszafogottabb, Magyarországot kiemelő alaptérképet és Időkép-vízjelet használ.
 Az `entity` beállítással megadható a település Időkép weather entitása (például `weather.idokep_erd`); a kártya az entitás koordinátáinál helyjelölőt jelenít meg. A koordinátát az integráció a település hozzáadásakor vagy újrakonfigurálásakor olvassa ki és elmenti; a már meglévő bejegyzéseket egyszer újra kell konfigurálni. Normál időjárás-frissítéskor és HA-újraindításkor nem kérdezi le újra. Ha a településoldalról nem olvasható ki koordináta, a jelölő rejtve marad.
 
 <a id="gyik"></a>
