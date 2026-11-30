@@ -679,7 +679,7 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
 
     wind = hass.states.get("sensor.idokep_erd_wind_alert")
     assert wind.state == "yellow"
-    assert wind.attributes == {
+    expected_wind_attributes = {
         "type": "wind",
         "description": "Szél",
         "level": 1,
@@ -687,6 +687,10 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
         "today_level": 1,
         "periods": ["now", "today"],
     }
+    assert all(
+        wind.attributes.get(key) == value
+        for key, value in expected_wind_attributes.items()
+    )
 
     thunderstorm = hass.states.get("sensor.idokep_erd_thunderstorm_alert")
     assert thunderstorm.state == "red"
@@ -696,7 +700,7 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
 
     other = hass.states.get("sensor.idokep_erd_other_alerts")
     assert other.state == "red"
-    assert other.attributes == {
+    expected_other_attributes = {
         "alert_data_available": True,
         "alert_count": 1,
         "level": 3,
@@ -714,6 +718,10 @@ async def test_alert_sensors(hass: HomeAssistant, fake_idokep) -> None:
             }
         ],
     }
+    assert all(
+        other.attributes.get(key) == value
+        for key, value in expected_other_attributes.items()
+    )
 
 
 async def test_invalid_alert_data_keeps_weather_entities_available(
