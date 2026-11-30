@@ -169,7 +169,7 @@ async def test_switch_from_ha_idokep(hass: HomeAssistant, fake_idokep) -> None:
     assert hass.states.get("sensor.idokep_sunrise").state == (
         "2026-11-18T05:54:00+00:00"
     )
-    assert hass.states.get("sensor.idokep_condition_hu").state == "Erősen felhős"
+    assert hass.states.get("sensor.idokep_condition_hu").state == "erősen felhős"
     assert hass.states.get("weather.idokep_erd").state == "cloudy"
     assert hass.states.get("sensor.idokep_temperature").state == "14"
     assert _device(hass, "fabian").id == (device.id)
