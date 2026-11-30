@@ -4,6 +4,8 @@ const IDOKEP_RADAR_BOUNDS = {
   east: 22.9,
   north: 48.59,
 };
+const MIN_MAP_ZOOM = 2;
+const MAX_MAP_ZOOM = 19;
 const RADAR_COUNTRY_MASK_URL =
   "/api/idokep/radar/tile?path=%2Fassets%2Fradarterkep%2Fhungary-inverse.geojson";
 
@@ -15,8 +17,10 @@ class IdokepRadarCard extends HTMLElement {
     this._frames = [];
     this._forecast = false;
     this._frameIndex = 0;
+    this._autoPlay = true;
     this._playing = false;
     this._timer = null;
+    this._zoomOffset = 0;
     this._objectUrls = new Map();
     this._urlOrder = [];
     this._coverageUrls = new Map();
@@ -68,6 +72,9 @@ class IdokepRadarCard extends HTMLElement {
     this._startRefreshTimer();
     if (this._map && !this._resizeObserver) {
       this._observeMap();
+    }
+    if (this._data && this._autoPlay && !this._playing) {
+      this._showFrameAndMaybePlay();
     }
   }
 
@@ -182,6 +189,9 @@ class IdokepRadarCard extends HTMLElement {
         play: "Lejátszás",
         pause: "Szünet",
         latest: "Most",
+        zoomControls: "Térkép nagyítása",
+        zoomIn: "Nagyítás",
+        zoomOut: "Kicsinyítés",
         map: "Időkép radartérkép",
         provider: "Adatforrások:",
         basemap: "Alaptérkép:",
@@ -199,6 +209,9 @@ class IdokepRadarCard extends HTMLElement {
         play: "Play",
         pause: "Pause",
         latest: "Latest",
+        zoomControls: "Map zoom",
+        zoomIn: "Zoom in",
+        zoomOut: "Zoom out",
         map: "Időkép radar map",
         provider: "Data sources:",
         basemap: "Base map:",
@@ -361,6 +374,9 @@ class IdokepRadarCard extends HTMLElement {
         .map-credit { position:absolute; z-index:2; left:5px; bottom:4px; padding:2px 5px; border-radius:3px; background:rgba(255,255,255,.82); color:#333; font-size:9px; }
         .map-credit a { color:#245b79; text-decoration:none; }
         .map-timestamp { position:absolute; z-index:3; top:12px; left:12px; padding:5px 8px; border-radius:4px; background:rgba(255,255,255,.88); color:#263238; box-shadow:0 1px 4px rgba(0,0,0,.25); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; pointer-events:none; }
+        .zoom-controls { position:absolute; z-index:5; top:12px; right:12px; display:flex; flex-direction:column; gap:4px; }
+        .zoom-controls button { width:32px; height:32px; padding:0; border-radius:4px; background:rgba(255,255,255,.92); color:#263238; box-shadow:0 1px 4px rgba(0,0,0,.25); font-size:22px; line-height:1; }
+        .zoom-controls button:disabled { opacity:.5; cursor:default; }
         .watermark { position:absolute; z-index:3; right:12px; bottom:10px; display:flex; align-items:center; gap:4px; color:#fff; font-size:19px; font-weight:700; letter-spacing:-.6px; text-shadow:0 1px 4px rgba(0,0,0,.8); opacity:.9; pointer-events:none; }
         .watermark svg { width:24px; height:24px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
         .watermark img { display:block; width:106px; height:auto; filter:drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
@@ -372,7 +388,7 @@ class IdokepRadarCard extends HTMLElement {
           <span class="title">${this._t("title")}</span>
           <span class="status radar-status">${hasData ? this._t("observed") : this._t("loading")}</span>
         </div>
-        <div class="map${idokepView ? " idokep-view" : ""}" role="img" aria-label="${this._t("map")}">
+        <div class="map${idokepView ? " idokep-view" : ""}" role="region" aria-label="${this._t("map")}">
           <div class="base"></div>
           <canvas class="country-highlight" aria-hidden="true"></canvas>
           <div class="coverage-layers"></div>
@@ -384,6 +400,10 @@ class IdokepRadarCard extends HTMLElement {
             ${idokepView ? '<img src="https://www.idokep.hu/assets/idokep_wordmark_logo_lockup_revD-no-pad-wht.svg" alt="">' : '<svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.22 4.22l2.12 2.12m11.32 11.32 2.12 2.12m0-15.56-2.12 2.12M6.34 17.66l-2.12 2.12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>időkép</span>'}
           </div>
           <div class="map-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
+          <div class="zoom-controls" role="group" aria-label="${this._t("zoomControls")}">
+            <button class="zoom-in" type="button" aria-label="${this._t("zoomIn")}" title="${this._t("zoomIn")}">+</button>
+            <button class="zoom-out" type="button" aria-label="${this._t("zoomOut")}" title="${this._t("zoomOut")}">−</button>
+          </div>
         </div>
         <div class="controls">
           <button class="play" type="button" aria-label="${this._t("play")}">▶</button>
@@ -413,10 +433,32 @@ class IdokepRadarCard extends HTMLElement {
     this._map = this.shadowRoot.querySelector(".map");
     this.shadowRoot.querySelector(".radar-error").textContent = error;
     this._map.addEventListener("load", () => this._positionLayers(), true);
+    this._map.addEventListener(
+      "wheel",
+      (event) => {
+        if (event.ctrlKey || event.deltaY === 0) return;
+        event.preventDefault();
+        this._zoomBy(event.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false },
+    );
+    this.shadowRoot.querySelector(".zoom-in").addEventListener("click", () => {
+      this._zoomBy(1);
+    });
+    this.shadowRoot.querySelector(".zoom-out").addEventListener("click", () => {
+      this._zoomBy(-1);
+    });
     this.shadowRoot.querySelector(".play").addEventListener("click", () => {
-      this._playing ? this._stop() : this._play();
+      if (this._playing) {
+        this._autoPlay = false;
+        this._stop();
+      } else {
+        this._autoPlay = true;
+        this._play();
+      }
     });
     this.shadowRoot.querySelector(".latest").addEventListener("click", () => {
+      this._autoPlay = false;
       this._stop();
       this._forecast = false;
       this._frameIndex = Math.max(0, this._frames.length - 1);
@@ -431,6 +473,7 @@ class IdokepRadarCard extends HTMLElement {
     this.shadowRoot
       .querySelector('input[type="range"]')
       .addEventListener("input", (event) => {
+        this._autoPlay = false;
         this._stop();
         this._frameIndex = Number(event.target.value);
         this._showFrame();
@@ -438,7 +481,14 @@ class IdokepRadarCard extends HTMLElement {
     this._updateControls();
     if (hasData) {
       this._observeMap();
-      this._showFrame();
+      this._showFrameAndMaybePlay();
+    }
+  }
+
+  async _showFrameAndMaybePlay() {
+    const rendered = await this._showFrame();
+    if (rendered && this._autoPlay && !this._playing && this.isConnected) {
+      this._play();
     }
   }
 
@@ -479,6 +529,7 @@ class IdokepRadarCard extends HTMLElement {
   _play() {
     const frames = this._currentFrames();
     if (frames.length < 2) return;
+    this._autoPlay = true;
     this._playing = true;
     this._updateControls();
     this._advancePlayback();
@@ -507,6 +558,8 @@ class IdokepRadarCard extends HTMLElement {
   _updateControls() {
     const play = this.shadowRoot?.querySelector(".play");
     const range = this.shadowRoot?.querySelector('input[type="range"]');
+    const zoomIn = this.shadowRoot?.querySelector(".zoom-in");
+    const zoomOut = this.shadowRoot?.querySelector(".zoom-out");
     const frames = this._currentFrames();
     if (play) {
       play.textContent = this._playing ? "Ⅱ" : "▶";
@@ -518,6 +571,9 @@ class IdokepRadarCard extends HTMLElement {
       range.value = String(Math.min(this._frameIndex, Math.max(0, frames.length - 1)));
       range.disabled = frames.length < 2;
     }
+    const zoom = this._viewOrigin().zoom;
+    if (zoomIn) zoomIn.disabled = zoom >= MAX_MAP_ZOOM;
+    if (zoomOut) zoomOut.disabled = zoom <= MIN_MAP_ZOOM;
   }
 
   _observeMap() {
@@ -548,13 +604,17 @@ class IdokepRadarCard extends HTMLElement {
     const northWest = this._worldPixel(west, north, 0);
     const southEast = this._worldPixel(east, south, 0);
     const padding = 10;
-    const zoom = Math.max(
+    const fitZoom = Math.max(
       0,
       Math.min(
-        19,
+        MAX_MAP_ZOOM,
         Math.log2((width - padding * 2) / (southEast.x - northWest.x)),
         Math.log2((height - padding * 2) / (southEast.y - northWest.y)),
       ),
+    );
+    const zoom = Math.max(
+      MIN_MAP_ZOOM,
+      Math.min(MAX_MAP_ZOOM, fitZoom + this._zoomOffset),
     );
     const scale = 2 ** zoom;
     const center = {
@@ -567,7 +627,25 @@ class IdokepRadarCard extends HTMLElement {
       width,
       height,
       zoom,
+      fitZoom,
     };
+  }
+
+  _zoomBy(delta) {
+    const origin = this._viewOrigin();
+    const currentZoom = origin.zoom;
+    const nextZoom = Math.max(
+      MIN_MAP_ZOOM,
+      Math.min(MAX_MAP_ZOOM, currentZoom + delta),
+    );
+    if (nextZoom === currentZoom) return;
+    this._zoomOffset = nextZoom - origin.fitZoom;
+    this._renderBaseTiles();
+    this._positionLayers();
+    this._drawCountryHighlight();
+    this._drawCountryMask();
+    this._drawLocationMarker();
+    this._updateControls();
   }
 
   _needsEuGrid() {
