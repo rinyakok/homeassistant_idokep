@@ -173,6 +173,11 @@ class FakeResponse:
     def __init__(self, text: str) -> None:
         self._text = text
 
+    @property
+    def content_length(self) -> int:
+        """Return the response body size as aiohttp would."""
+        return len(self._text.encode())
+
     def raise_for_status(self) -> None:
         return None
 
@@ -306,7 +311,7 @@ def enable_custom_integrations(enable_custom_integrations):
 def fake_idokep(monkeypatch) -> FakeClientSession:
     """Answer Időkép API requests with synthetic responses."""
     session = FakeClientSession()
-    for module in ("coordinator", "config_flow", "radar"):
+    for module in ("coordinator", "config_flow", "radar", "station"):
         monkeypatch.setattr(
             f"custom_components.idokep.{module}.async_get_clientsession",
             lambda hass: session,
