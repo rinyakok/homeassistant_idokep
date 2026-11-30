@@ -172,14 +172,25 @@ class FakeResponse:
 
     def __init__(self, text: str) -> None:
         self._text = text
+        self._body = text.encode()
+        self._read_position = 0
+        self.content = self
 
     @property
     def content_length(self) -> int:
         """Return the response body size as aiohttp would."""
-        return len(self._text.encode())
+        return len(self._body)
 
     def raise_for_status(self) -> None:
         return None
+
+    async def read(self, size: int = -1) -> bytes:
+        """Read response bytes as aiohttp's stream reader does."""
+        if size < 0:
+            size = len(self._body) - self._read_position
+        chunk = self._body[self._read_position : self._read_position + size]
+        self._read_position += len(chunk)
+        return chunk
 
     async def text(self) -> str:
         return self._text

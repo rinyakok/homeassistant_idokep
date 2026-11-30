@@ -165,7 +165,7 @@ async def test_switch_from_ha_idokep(hass: HomeAssistant, fake_idokep) -> None:
             "fabian_storm_expected_1h"
         ),
     }.items() <= entities.items()
-    assert len(entities) == 14
+    assert len(entities) == 20
     assert hass.states.get("sensor.idokep_sunrise").state == (
         "2026-11-18T05:54:00+00:00"
     )
