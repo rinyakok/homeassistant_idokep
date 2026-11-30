@@ -384,7 +384,7 @@ class IdokepRadarCard extends HTMLElement {
           <div class="watermark" aria-hidden="true">
             ${idokepView ? '<img src="https://www.idokep.hu/assets/idokep_wordmark_logo_lockup_revD-no-pad-wht.svg" alt="">' : '<svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.22 4.22l2.12 2.12m11.32 11.32 2.12 2.12m0-15.56-2.12 2.12M6.34 17.66l-2.12 2.12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>időkép</span>'}
           </div>
-          <div class="map-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
+          <div class="map-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></div>
         </div>
         <div class="controls">
           <button class="play" type="button" aria-label="${this._t("play")}">▶</button>
@@ -405,7 +405,7 @@ class IdokepRadarCard extends HTMLElement {
           <a href="https://www.met.hu/" target="_blank" rel="noopener noreferrer">HungaroMet</a>,
           <a href="https://www.eumetnet.eu/observations/weather-radar-network/" target="_blank" rel="noopener noreferrer">EUMETNET OPERA</a>.
           ${this._t("basemap")}
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.
           ${this._t("license")}
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
         </div>
@@ -620,6 +620,7 @@ class IdokepRadarCard extends HTMLElement {
         const img = document.createElement("img");
         img.alt = "";
         img.loading = "lazy";
+        img.referrerPolicy = "origin";
         img.src = `https://tile.openstreetmap.org/${tileZoom}/${tileX}/${tileY}.png`;
         img.style.width = `${256 * tileScale}px`;
         img.style.height = `${256 * tileScale}px`;
