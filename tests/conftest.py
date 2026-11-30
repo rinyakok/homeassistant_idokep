@@ -71,13 +71,14 @@ def _weather_api_response() -> dict:
                     0: "Hidegfront erős széllel",
                     1: "Sok eső",
                     2: "Szeles nap",
+                    3: "Hidegfront erős széllel",
                     5: "Hidegfront erős széllel",
                 }.get(index, ""),
                 "warn_icon": (
                     "/assets/alertIcons/nagymennyisegu_eso.png"
                     if index == 1
                     else "/assets/alertIcons/szel.png"
-                    if index in (0, 2, 5)
+                    if index in (0, 2, 3, 5)
                     else ""
                 ),
             }
