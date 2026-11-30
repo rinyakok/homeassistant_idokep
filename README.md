@@ -119,22 +119,28 @@ Pollen and smog sensors are not provided.
 
 The integration exposes the cached, normalized Időkép radar index at the authenticated `GET /api/idokep/radar` endpoint. Radar images and WebP tiles in that response are rewritten to the authenticated same-origin `GET /api/idokep/radar/tile?path=...` proxy, so the included custom card can display them without making cross-origin requests. The index refreshes every five minutes; index responses are limited to 2 MiB and proxied radar assets to 4 MiB. The card resource is served by the integration and can be added to a dashboard as described below.
 
-After adding an Időkép location, add the card resource under **Settings → Dashboards → Resources** as a **JavaScript module** with URL `/idokep/idokep-radar-card.js`. Then add this card to a dashboard:
+To use the card, first configure at least one Időkép location. Then:
+
+1. Open **Settings → Dashboards → Resources → Add Resource**.
+2. Set the URL to `/idokep/idokep-radar-card.js`, choose **JavaScript Module**, and save. Refresh the browser after adding the resource.
+3. Open the dashboard, choose **Edit Dashboard → Add Card → Manual**, and paste:
 
 ```yaml
 type: custom:idokep-radar
 entity: weather.idokep_erd
 ```
 
-The `view` option accepts `default` or `idokep`. Both use the same zoom and Hungary bounds as Időkép's radar page; `idokep` additionally uses a darkened grayscale basemap, highlights Hungary, and displays the Időkép wordmark watermark. The basemap remains OpenStreetMap rather than Időkép's proprietary one:
+The custom card may not appear in the visual card picker; use **Manual**. Replace `weather.idokep_erd` with your location's weather entity ID. The `entity` option is optional; when set, the card marks that location on the map.
+
+The optional `view` setting accepts `default` (also used when omitted) or `idokep`. Both views use the same zoom and Hungary bounds. The `idokep` view adds a darkened grayscale OpenStreetMap basemap, highlights Hungary, and displays the Időkép wordmark; it does not use Időkép's proprietary basemap:
 
 ```yaml
 type: custom:idokep-radar
+entity: weather.idokep_erd
 view: idokep
 ```
 
-The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap provides the background map and is credited as © OpenStreetMap contributors. Radar data attribution links to Időkép, HungaroMet and EUMETNET OPERA, with the CC BY 4.0 license. The `idokep` view uses a darkened grayscale basemap, highlights Hungary, and displays the Időkép wordmark watermark; it does not use Időkép's proprietary basemap.
-Set the optional `entity` to an Időkép weather entity to show its configured location on the map. Coordinates are fetched and saved when adding or reconfiguring a location; existing entries need to be reconfigured once to populate them. They are not fetched during normal weather updates or Home Assistant restarts. If the location page has no usable coordinates, the marker remains hidden.
+The card shows the latest hour of radar observations, playback controls, and available forecast frames. OpenStreetMap is credited as © OpenStreetMap contributors. Radar data attribution links to Időkép, HungaroMet, and EUMETNET OPERA under CC BY 4.0. Location coordinates are fetched when adding or reconfiguring an entry; existing entries need to be reconfigured once to populate them. If no usable coordinates are available, the marker remains hidden.
 
 ---
 
@@ -509,22 +515,28 @@ Ha valami mégsem jelenik meg, nézd meg a **Beállítások → Rendszer → Nap
 
 Az integráció az Időkép normalizált, cache-elt radarindexét a hitelesítést igénylő `GET /api/idokep/radar` végponton teszi elérhetővé. A válaszban található radar-kép- és WebP-csempe URL-eket az integráció ugyanazon hitelesített HA-végpontra írja át: `GET /api/idokep/radar/tile?path=...`. Az index ötpercenként frissül; a JSON-index legfeljebb 2 MiB, a proxyzott radar-eszközök legfeljebb 4 MiB méretűek lehetnek. Az integráció a Lovelace-kártya JavaScript-erőforrását is kiszolgálja; az erőforrást egyszer hozzá kell adni az irányítópulthoz.
 
-A kártya használatához először adj hozzá egy Időkép-helyszínt. Ezután a **Beállítások → Irányítópultok → Erőforrások** oldalon adj hozzá egy **JavaScript-modul** erőforrást `/idokep/idokep-radar-card.js` URL-lel. Az irányítópulthoz ezt a kártyát add hozzá:
+A kártya használatához először állíts be legalább egy Időkép-helyszínt. Ezután:
+
+1. Nyisd meg a **Beállítások → Irányítópultok → Erőforrások → Erőforrás hozzáadása** oldalt.
+2. Az URL legyen `/idokep/idokep-radar-card.js`, a típus pedig **JavaScript-modul**. Mentsd el, majd frissítsd a böngészőt.
+3. Az irányítópulton válaszd az **Irányítópult szerkesztése → Kártya hozzáadása → Manuális** lehetőséget, és illeszd be:
 
 ```yaml
 type: custom:idokep-radar
 entity: weather.idokep_erd
 ```
 
-Mindkét nézet azonos nagyítást és Magyarország-kivágást használ. A sötétített, szürkeárnyalatos stílushoz, az országkiemeléshez és az Időkép-vízjelhez add meg a `view: idokep` beállítást:
+A kártya nem feltétlenül jelenik meg a vizuális kártyaválasztóban; a **Manuális** lehetőséget használd. A `weather.idokep_erd` értékét cseréld a saját településed weather entitására. Az `entity` megadása nem kötelező; ha beállítod, a kártya jelölőt mutat a térképen.
+
+A `view` beállítás értéke `default` (ez az alapértelmezés, ha elhagyod) vagy `idokep` lehet. Mindkét nézet azonos nagyítást és Magyarország-kivágást használ. Az `idokep` mód sötétített, szürkeárnyalatos OpenStreetMap-alaptérképet, Magyarország-kiemelést és Időkép-vízjelet ad; nem az Időkép saját alaptérképét használja:
 
 ```yaml
 type: custom:idokep-radar
+entity: weather.idokep_erd
 view: idokep
 ```
 
-A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép az OpenStreetMap; a kártya a „© OpenStreetMap contributors” megjelölést jeleníti meg. A radar adatforrásaként az Időkép, a HungaroMet és az EUMETNET OPERA szerepel CC BY 4.0 licencmegjelöléssel. Az `idokep` nézet sötétített, szürkeárnyalatos alaptérképet, Magyarország-kiemelést és Időkép-vízjelet használ; nem az Időkép saját alaptérképét.
-Az `entity` beállítással megadható a település Időkép weather entitása (például `weather.idokep_erd`); a kártya az entitás koordinátáinál helyjelölőt jelenít meg. A koordinátát az integráció a település hozzáadásakor vagy újrakonfigurálásakor olvassa ki és elmenti; a már meglévő bejegyzéseket egyszer újra kell konfigurálni. Normál időjárás-frissítéskor és HA-újraindításkor nem kérdezi le újra. Ha a településoldalról nem olvasható ki koordináta, a jelölő rejtve marad.
+A kártya az elmúlt óra radarképeit, lejátszásvezérlőt és az elérhető előrejelzett képkockákat jeleníti meg. Az alaptérkép az OpenStreetMap, feltüntetése: © OpenStreetMap contributors. A radar adatforrása az Időkép, a HungaroMet és az EUMETNET OPERA, CC BY 4.0 licenc alatt. A helyjelölő koordinátáit az integráció a település hozzáadásakor vagy újrakonfigurálásakor kéri le; a régi bejegyzéseket egyszer újra kell konfigurálni. Ha nincs használható koordináta, a jelölő rejtve marad.
 
 <a id="gyik"></a>
 
