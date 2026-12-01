@@ -80,6 +80,24 @@
           "heavy": "Heavy"
         }
       },
+      "radar_intensity_30min": {
+        "name": "Radar intensity in 30 minutes",
+        "state": {
+          "no_precipitation": "No precipitation",
+          "light": "Light",
+          "moderate": "Moderate",
+          "heavy": "Heavy"
+        }
+      },
+      "radar_intensity_60min": {
+        "name": "Radar intensity in 60 minutes",
+        "state": {
+          "no_precipitation": "No precipitation",
+          "light": "Light",
+          "moderate": "Moderate",
+          "heavy": "Heavy"
+        }
+      },
       "sunrise": {
         "name": "Sunrise"
       },

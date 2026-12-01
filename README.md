@@ -30,7 +30,7 @@
 | Feature | What you get |
 |---|---|
 | 🌦️ **Weather entity** | Current weather, 15-day (optionally 21-day) daily and 36-hour hourly forecast: temperature, wind, precipitation and precipitation chance |
-| 🌡️ **Sensors** | Temperature, condition (also as Hungarian text), short forecast title, estimated radar intensity, sunrise, sunset and warning forecast |
+| 🌡️ **Sensors** | Temperature, condition (also as Hungarian text), short forecast title, current and 30/60-minute estimated radar intensity, sunrise, sunset and warning forecast |
 | ⚠️ **Weather alerts** | One multi-state sensor per alert type, plus an "Other alerts" sensor for new API types |
 | ⛈️ **Storm warning** | Thunderstorm forecast for the current or next hour |
 | 🌡️ **Weather stations** | Add a station by Időkép user ID; eight measurement sensors update every 10 minutes |
@@ -76,6 +76,7 @@ For pre-releases, append `-alpha`, `-beta`, `-rc`, or `-dev`, optionally followe
 | 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Hungarian condition label, e.g. "erősen felhős" |
 | 📝 `sensor.idokep_erd_short_forecast` | Short forecast title from the API's `today.title` field |
 | 🌧️ `sensor.idokep_erd_radar_intensity` | Estimated intensity at the configured location: no precipitation, light, moderate or heavy |
+| 🌧️ `sensor.idokep_erd_radar_intensity_in_30_minutes` / `_in_60_minutes` | Estimated intensity at the location 30 or 60 minutes after the latest radar frame |
 | 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Today's sunrise and sunset |
 | 📅 `sensor.idokep_erd_warning_forecast` | Today's warning note, e.g. "Szeles nap"; all days in the `days` attribute |
 | ⚠️ `sensor.idokep_erd_<alert_type>` | One sensor for each alert type; state is `none`, `yellow`, `orange` or `red` |
@@ -116,7 +117,7 @@ Current temperature, condition, short forecast title, sunrise/sunset, resolved p
 
 Pollen and smog sensors are not provided.
 
-The radar intensity sensor samples the nearest pixel in the latest central-Europe radar image and refreshes with the shared radar feed every five minutes. Its categories are estimates from the image colors, not calibrated precipitation rates in mm/h. The sensor is created only when the location has usable coordinates; reconfigure older entries once to fetch them. Its attributes include the radar frame time and sampled pixel color.
+The radar intensity sensor samples the nearest pixel in the latest central-Europe radar image and refreshes with the shared radar feed every five minutes. Its categories are estimates from the image colors, not calibrated precipitation rates in mm/h. The 30- and 60-minute forecast sensors classify the corresponding forecast radar images in the same way; they are unknown if the feed has no matching forecast frame. All three sensors are created only when the location has usable coordinates; reconfigure older entries once to fetch them. Attributes include the source frame time and sampled pixel color.
 
 ### Radar data for custom Lovelace cards
 
@@ -179,7 +180,7 @@ Időjárási adatok, előrejelzés, riasztások és állomási mérések az [ido
 | Funkció | Mit kapsz |
 |---|---|
 | 🌦️ **Weather entitás** | Aktuális időjárás, 15 napos (választhatóan 21 napos) napi és 36 órás óránkénti előrejelzés: hőmérséklet, szél, csapadék és csapadékesély |
-| 🌡️ **Szenzorok** | Hőmérséklet, időjárási állapot (az idokep.hu magyar szövegével is), rövid előrejelzés címe, becsült radarintenzitás, napkelte, napnyugta és figyelmeztető előrejelzés |
+| 🌡️ **Szenzorok** | Hőmérséklet, időjárási állapot (az idokep.hu magyar szövegével is), rövid előrejelzés címe, aktuális és 30/60 perces becsült radarintenzitás, napkelte, napnyugta és figyelmeztető előrejelzés |
 | ⚠️ **Riasztások** | Típusonként többállapotú szenzor (`none`/sárga/narancs/piros), valamint gyűjtőszenzor az új API-típusokhoz |
 | ⛈️ **Zivatar** | Zivatar az aktuális vagy a következő órában |
 | 🔌 **Kapcsolat** | Jelzi, ha az idokep.hu nem érhető el |
@@ -245,6 +246,7 @@ Egy „Érd” nevű helyszínnél (az entitásazonosítók a Home Assistant nye
 | 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Aktuális állapot magyar megnevezése (pl. „erősen felhős”) |
 | 📝 `sensor.idokep_erd_short_forecast` | Rövid előrejelzés címe az API `today.title` mezőjéből |
 | 🌧️ `sensor.idokep_erd_radar_intensity` | Becsült intenzitás a beállított helyszínen: nincs csapadék, gyenge, közepes vagy erős |
+| 🌧️ `sensor.idokep_erd_radar_intensity_in_30_minutes` / `_in_60_minutes` | A legfrissebb radar-képkocka után 30 vagy 60 perccel várható becsült intenzitás |
 | 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Mai napkelte és napnyugta |
 | 📅 `sensor.idokep_erd_warning_forecast` | A mai figyelmeztetés (pl. „Szeles nap”); az összes nap a `days` attribútumban |
 | ⚠️ `sensor.idokep_erd_zivatar_riasztas` és a többi riasztásszenzor | Típusonként külön szenzor; állapota `none`, `yellow`, `orange` vagy `red` |
@@ -316,7 +318,7 @@ response_variable: elorejelzes
 
 Az Időkép Android-alkalmazás API-ja adja az aktuális hőmérsékletet és állapotot, a `today.title` mezőből képzett rövid előrejelzést, a riasztásokat, a napkelte/napnyugta adatokat, a településnév feloldását, valamint az órás és napi előrejelzést. Az API legfeljebb 21 napi előrejelzést és nem tartalmaz napi csapadékmennyiséget.
 
-A radarintenzitás-szenzor a legfrissebb közép-európai radarkép helyszínhez legközelebbi képpontját értékeli, és az ötpercenként frissülő közös radaradattal frissül. A kategóriák a képpont színéből becsültek, nem hitelesített mm/h értékek. A szenzor csak használható koordinátájú helyszínhez jön létre; régebbi bejegyzéseknél egyszeri újrakonfigurálás szükséges. Attribútumai között a radarkép időpontja és a mintavételezett képpont színe szerepel.
+A radarintenzitás-szenzor a legfrissebb közép-európai radarkép helyszínhez legközelebbi képpontját értékeli, és az ötpercenként frissülő közös radaradattal frissül. A 30 és 60 perces előrejelző szenzorok az ezekhez tartozó radar-előrejelzési képkockák képpontját osztályozzák ugyanígy; ha a forrásban nincs megfelelő előrejelzési képkocka, az állapotuk ismeretlen. A kategóriák a képpont színéből becsültek, nem hitelesített mm/h értékek. Mindhárom szenzor csak használható koordinátájú helyszínhez jön létre; régebbi bejegyzéseknél egyszeri újrakonfigurálás szükséges. Attribútumaik között a forrásképkocka időpontja és a mintavételezett képpont színe szerepel.
 
 <a id="allapotok"></a>
 

@@ -567,14 +567,24 @@ async def test_new_sensor_states(hass: HomeAssistant, fake_idokep) -> None:
 async def test_location_radar_intensity_sensor(
     hass: HomeAssistant, fake_idokep
 ) -> None:
-    """A location with coordinates gets an estimated radar intensity sensor."""
+    """A location with coordinates gets current and forecast radar sensors."""
     await _setup(hass, _entry(coordinates=(47.3773, 18.9215)))
 
     state = hass.states.get("sensor.idokep_erd_radar_intensity")
+    forecast_30 = hass.states.get("sensor.idokep_erd_radar_intensity_in_30_minutes")
+    forecast_60 = hass.states.get("sensor.idokep_erd_radar_intensity_in_60_minutes")
 
     assert state.state == "light"
     assert state.attributes["radar_frame_time"] == "2026-11-18T13:50:00Z"
     assert state.attributes["radar_pixel_color"] == "#00FF00"
+    assert forecast_30.state == "moderate"
+    assert forecast_30.attributes["forecast_minutes"] == 30
+    assert forecast_30.attributes["forecast_time"] == "2026-11-18T14:20:00Z"
+    assert forecast_30.attributes["radar_pixel_color"] == "#FFFF00"
+    assert forecast_60.state == "heavy"
+    assert forecast_60.attributes["forecast_minutes"] == 60
+    assert forecast_60.attributes["forecast_time"] == "2026-11-18T14:50:00Z"
+    assert forecast_60.attributes["radar_pixel_color"] == "#FF0000"
 
 
 async def test_weather_extra_attributes(hass: HomeAssistant, fake_idokep) -> None:
