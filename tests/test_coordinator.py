@@ -87,10 +87,21 @@ async def test_current_weather(weather) -> None:
         "condition_hu": "erősen felhős",
         "native_temperature": 14,
         "native_temperature_unit": "°C",
-        "short_forecast": None,
+        "short_forecast": "Synthetic forecast title",
         "sunrise": datetime(2026, 11, 18, 6, 54, tzinfo=BUDAPEST),
         "sunset": datetime(2026, 11, 18, 16, 5, tzinfo=BUDAPEST),
     }
+
+
+async def test_short_forecast_missing_title(freezer) -> None:
+    """Missing forecast titles do not produce a short forecast value."""
+    freezer.move_to(FIXTURE_TIME)
+    session = FakeClientSession()
+    session.api_response["today"].pop("title")
+
+    data = await _fetch(session)
+
+    assert data["current"]["short_forecast"] is None
 
 
 async def test_current_values_come_from_current_weather_api(freezer) -> None:
