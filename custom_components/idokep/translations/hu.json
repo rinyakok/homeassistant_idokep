@@ -80,6 +80,24 @@
           "heavy": "Erős"
         }
       },
+      "radar_intensity_30min": {
+        "name": "Radarintenzitás 30 perc múlva",
+        "state": {
+          "no_precipitation": "Nincs csapadék",
+          "light": "Gyenge",
+          "moderate": "Közepes",
+          "heavy": "Erős"
+        }
+      },
+      "radar_intensity_60min": {
+        "name": "Radarintenzitás 60 perc múlva",
+        "state": {
+          "no_precipitation": "Nincs csapadék",
+          "light": "Gyenge",
+          "moderate": "Közepes",
+          "heavy": "Erős"
+        }
+      },
       "sunrise": {
         "name": "Napkelte"
       },

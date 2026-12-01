@@ -114,12 +114,26 @@ async def test_radar_coordinator_fetches_and_normalizes_index(
 
     assert coordinator.data is not None
     assert coordinator.data["generated"] == "2026-11-18T13:55:00Z"
-    assert fake_idokep.requested == [
+    assert set(fake_idokep.requested) == {
         "https://www.idokep.hu/radar/eu/frames.json",
         "https://www.idokep.hu/radar/eu/ce_202611181350.png",
-    ]
+        "https://www.idokep.hu/radar/eu/fc_ce_202611181350_06.png",
+        "https://www.idokep.hu/radar/eu/fc_ce_202611181350_12.png",
+    }
     assert coordinator.radar_frame_time == "2026-11-18T13:50:00Z"
     assert coordinator.intensity_at(47.3773, 18.9215) == ("light", "#00FF00")
+    assert coordinator.forecast_intensity_at(30, 47.3773, 18.9215) == (
+        "moderate",
+        "#FFFF00",
+    )
+    assert coordinator.forecast_intensity_at(60, 47.3773, 18.9215) == (
+        "heavy",
+        "#FF0000",
+    )
+    assert coordinator.radar_forecast_times == {
+        30: "2026-11-18T14:20:00Z",
+        60: "2026-11-18T14:50:00Z",
+    }
 
 
 async def test_radar_coordinator_stops_reading_oversized_index(

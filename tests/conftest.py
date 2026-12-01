@@ -155,7 +155,17 @@ def _radar_api_response() -> dict:
                 "time": "2026-11-18T13:55:00Z",
                 "ce": "/radar/eu/fc_ce_202611181350_01.png",
                 "eu": "/radar/eu/fc_eu_202611181350_01.png",
-            }
+            },
+            {
+                "time": "2026-11-18T14:20:00Z",
+                "ce": "/radar/eu/fc_ce_202611181350_06.png",
+                "eu": "/radar/eu/fc_eu_202611181350_06.png",
+            },
+            {
+                "time": "2026-11-18T14:50:00Z",
+                "ce": "/radar/eu/fc_ce_202611181350_12.png",
+                "eu": "/radar/eu/fc_eu_202611181350_12.png",
+            },
         ],
         "tiles": {
             "tile_size": 512,
@@ -170,8 +180,10 @@ def _radar_api_response() -> dict:
     }
 
 
-@lru_cache(maxsize=1)
-def _radar_frame_image() -> bytes:
+@lru_cache(maxsize=3)
+def _radar_frame_image(
+    color: tuple[int, int, int, int] = (0, 255, 0, 255),
+) -> bytes:
     """Return a transparent synthetic radar image with one green echo."""
     bounds = (12.0, 43.0, 26.0, 51.0)
     width, height = 2140, 1756
@@ -179,7 +191,7 @@ def _radar_frame_image() -> bytes:
     x = round((longitude - bounds[0]) / (bounds[2] - bounds[0]) * (width - 1))
     y = round((bounds[3] - latitude) / (bounds[3] - bounds[1]) * (height - 1))
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    image.putpixel((x, y), (0, 255, 0, 255))
+    image.putpixel((x, y), color)
     output = BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
@@ -250,6 +262,12 @@ class FakeClientSession:
         self.api_response = _weather_api_response()
         self.radar_api_response = _radar_api_response()
         self.radar_image = _radar_frame_image()
+        forecast = self.radar_api_response["forecast"]
+        self.radar_images = {
+            self.radar_api_response["frames"][-1]["ce"]: self.radar_image,
+            forecast[1]["ce"]: _radar_frame_image((255, 255, 0, 255)),
+            forecast[2]["ce"]: _radar_frame_image((255, 0, 0, 255)),
+        }
         self.station_api_response = {
             "helyseg": "Csesztreg",
             "fullnev": "vorylacu",
@@ -284,9 +302,9 @@ class FakeClientSession:
             )
         if "/radar/eu/frames.json" in url:
             return FakeResponse(json.dumps(self.radar_api_response))
-        radar_frame = self.radar_api_response["frames"][-1]["ce"]
-        if url == f"https://www.idokep.hu{radar_frame}":
-            return FakeImageResponse(self.radar_image)
+        for path, image in self.radar_images.items():
+            if url == f"https://www.idokep.hu{path}":
+                return FakeImageResponse(image)
         if "/api/current_weather/" in url:
             if self.current_api_error is not None:
                 raise self.current_api_error

@@ -45,7 +45,12 @@ from .coordinator import (
     WeatherUpdateCoordinator,
 )
 from .entity import idokep_device_info, idokep_station_device_info
-from .radar import DATA_RADAR, RADAR_INTENSITY_OPTIONS, RadarDataCoordinator
+from .radar import (
+    DATA_RADAR,
+    RADAR_FORECAST_MINUTES,
+    RADAR_INTENSITY_OPTIONS,
+    RadarDataCoordinator,
+)
 from .station import StationUpdateCoordinator
 
 
@@ -308,6 +313,12 @@ async def async_setup_entry(
         entities.append(
             IdokepRadarIntensitySensor(radar_runtime.coordinator, entry, coordinates)
         )
+        entities.extend(
+            IdokepRadarForecastIntensitySensor(
+                radar_runtime.coordinator, entry, coordinates, offset_minutes
+            )
+            for offset_minutes in RADAR_FORECAST_MINUTES
+        )
     async_add_entities(entities)
 
 
@@ -414,5 +425,54 @@ class IdokepRadarIntensitySensor(CoordinatorEntity[RadarDataCoordinator], Sensor
         reading = self.coordinator.intensity_at(*self._coordinates)
         return {
             "radar_frame_time": self.coordinator.radar_frame_time,
+            "radar_pixel_color": reading[1] if reading is not None else None,
+        }
+
+
+class IdokepRadarForecastIntensitySensor(
+    CoordinatorEntity[RadarDataCoordinator], SensorEntity
+):
+    """Estimate forecast precipitation intensity from a radar image pixel."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(RADAR_INTENSITY_OPTIONS)
+    _attr_icon = "mdi:weather-rainy"
+
+    def __init__(
+        self,
+        coordinator: RadarDataCoordinator,
+        entry: IdokepConfigEntry,
+        coordinates: tuple[float, float],
+        offset_minutes: int,
+    ) -> None:
+        """Initialize one forecast radar intensity sensor."""
+        super().__init__(coordinator)
+        self._coordinates = coordinates
+        self._offset_minutes = offset_minutes
+        self._attr_unique_id = f"{entry.entry_id}_radar_intensity_{offset_minutes}min"
+        self._attr_device_info = idokep_device_info(entry)
+        self._attr_translation_key = f"radar_intensity_{offset_minutes}min"
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the forecast radar intensity at the configured location."""
+        reading = self.coordinator.forecast_intensity_at(
+            self._offset_minutes, *self._coordinates
+        )
+        return reading[0] if reading is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the forecast time and sampled radar color."""
+        reading = self.coordinator.forecast_intensity_at(
+            self._offset_minutes, *self._coordinates
+        )
+        return {
+            "forecast_minutes": self._offset_minutes,
+            "forecast_time": self.coordinator.radar_forecast_times.get(
+                self._offset_minutes
+            ),
             "radar_pixel_color": reading[1] if reading is not None else None,
         }

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
 from colorsys import rgb_to_hsv
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,7 @@ RADAR_INTENSITY_OPTIONS = (
     "moderate",
     "heavy",
 )
+RADAR_FORECAST_MINUTES = (30, 60)
 
 
 async def _read_limited_response(
@@ -92,6 +94,52 @@ def _classify_radar_pixel(rgba: tuple[int, int, int, int]) -> str:
     if hue < 0.20:
         return "moderate"
     return "light"
+
+
+def _parse_radar_time(value: Any) -> datetime | None:
+    """Parse an aware timestamp from the Időkép radar index."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
+
+
+def _forecast_frames(payload: dict[str, Any]) -> dict[int, dict[str, str]]:
+    """Select forecast rasters 30 and 60 minutes after the latest radar frame."""
+    frames = payload.get("frames")
+    forecast = payload.get("forecast")
+    if not isinstance(frames, list) or not isinstance(forecast, list):
+        return {}
+
+    frame_times = [
+        _parse_radar_time(frame.get("time"))
+        for frame in frames[:120]
+        if isinstance(frame, dict)
+        and isinstance(frame.get("ce"), str)
+        and frame["ce"].endswith(".png")
+        and _is_radar_asset_path(frame["ce"])
+    ]
+    base_time = max((value for value in frame_times if value is not None), default=None)
+    if base_time is None:
+        return {}
+
+    selected: dict[int, dict[str, str]] = {}
+    for offset in RADAR_FORECAST_MINUTES:
+        target_time = base_time + timedelta(minutes=offset)
+        for frame in forecast[:48]:
+            if (
+                isinstance(frame, dict)
+                and _parse_radar_time(frame.get("time")) == target_time
+                and isinstance(frame.get("ce"), str)
+                and frame["ce"].endswith(".png")
+                and _is_radar_asset_path(frame["ce"])
+            ):
+                selected[offset] = {"time": frame["time"], "ce": frame["ce"]}
+                break
+    return selected
 
 
 def _decode_radar_image(body: bytes, width: int, height: int) -> Image.Image:
@@ -223,6 +271,8 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the shared radar coordinator."""
         self._radar_image: Image.Image | None = None
+        self._forecast_images: dict[int, Image.Image] = {}
+        self.radar_forecast_times: dict[int, str] = {}
         self.radar_frame_time: str | None = None
         super().__init__(
             hass,
@@ -253,6 +303,8 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"Error fetching Időkép radar index: {err}") from err
         processed = _process_radar_index(payload)
         self._radar_image = None
+        self._forecast_images = {}
+        self.radar_forecast_times = {}
         self.radar_frame_time = None
         try:
             await self._load_latest_radar_image(payload)
@@ -264,6 +316,16 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             Image.DecompressionBombError,
         ) as err:
             _LOGGER.warning("Unable to read latest Időkép radar image: %s", err)
+        try:
+            await self._load_radar_forecast_images(payload)
+        except (
+            aiohttp.ClientError,
+            TimeoutError,
+            OSError,
+            ValueError,
+            Image.DecompressionBombError,
+        ) as err:
+            _LOGGER.warning("Unable to read Időkép radar forecast images: %s", err)
         return processed
 
     async def _load_latest_radar_image(self, payload: dict[str, Any]) -> None:
@@ -272,18 +334,7 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         grid = payload.get("grids", {}).get("ce")
         if not isinstance(frames, list) or not isinstance(grid, dict):
             return
-        width = grid.get("width")
-        height = grid.get("height")
-        if (
-            not isinstance(width, int)
-            or isinstance(width, bool)
-            or not isinstance(height, int)
-            or isinstance(height, bool)
-            or width <= 0
-            or height <= 0
-            or width * height > 10_000_000
-        ):
-            raise ValueError("Radar grid dimensions are invalid")
+        width, height = self._validated_grid_dimensions(grid)
 
         frame = next(
             (
@@ -301,9 +352,66 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("The Időkép radar index has no central-Europe PNG frame")
             return
 
+        self._radar_image = await self._async_fetch_radar_image(
+            frame["ce"], width, height
+        )
+        self.radar_frame_time = frame["time"]
+
+    async def _load_radar_forecast_images(self, payload: dict[str, Any]) -> None:
+        """Load forecast rasters used by the location forecast sensors."""
+        selected = _forecast_frames(payload)
+        if not selected:
+            return
+        grid = payload.get("grids", {}).get("ce")
+        if not isinstance(grid, dict):
+            return
+        width, height = self._validated_grid_dimensions(grid)
+
+        async def load_forecast(offset: int, frame: dict[str, str]) -> None:
+            try:
+                image = await self._async_fetch_radar_image(frame["ce"], width, height)
+            except (
+                aiohttp.ClientError,
+                TimeoutError,
+                OSError,
+                ValueError,
+                Image.DecompressionBombError,
+            ) as err:
+                _LOGGER.warning(
+                    "Unable to read %s-minute Időkép radar forecast: %s", offset, err
+                )
+                return
+            self._forecast_images[offset] = image
+            self.radar_forecast_times[offset] = frame["time"]
+
+        await asyncio.gather(
+            *(load_forecast(offset, frame) for offset, frame in selected.items())
+        )
+
+    @staticmethod
+    def _validated_grid_dimensions(grid: dict[str, Any]) -> tuple[int, int]:
+        """Validate image dimensions before decoding a radar raster."""
+        width = grid.get("width")
+        height = grid.get("height")
+        if (
+            not isinstance(width, int)
+            or isinstance(width, bool)
+            or not isinstance(height, int)
+            or isinstance(height, bool)
+            or width <= 0
+            or height <= 0
+            or width * height > 10_000_000
+        ):
+            raise ValueError("Radar grid dimensions are invalid")
+        return width, height
+
+    async def _async_fetch_radar_image(
+        self, path: str, width: int, height: int
+    ) -> Image.Image:
+        """Fetch, validate and decode one central-Europe PNG raster."""
         session = async_get_clientsession(self.hass)
         async with session.get(
-            f"{RADAR_BASE_URL}{frame['ce']}", timeout=RADAR_REQUEST_TIMEOUT
+            f"{RADAR_BASE_URL}{path}", timeout=RADAR_REQUEST_TIMEOUT
         ) as response:
             response.raise_for_status()
             content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
@@ -318,16 +426,29 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if body is None:
             raise ValueError("Radar frame is too large")
 
-        self._radar_image = await self.hass.async_add_executor_job(
+        return await self.hass.async_add_executor_job(
             _decode_radar_image, body, width, height
         )
-        self.radar_frame_time = frame["time"]
 
     def intensity_at(
         self, latitude: float, longitude: float
     ) -> tuple[str, str | None] | None:
         """Return the classified radar pixel and its color at a location."""
-        if self._radar_image is None or self.data is None:
+        return self._intensity_at_image(self._radar_image, latitude, longitude)
+
+    def forecast_intensity_at(
+        self, offset_minutes: int, latitude: float, longitude: float
+    ) -> tuple[str, str | None] | None:
+        """Return the forecast radar pixel and its color at a location."""
+        return self._intensity_at_image(
+            self._forecast_images.get(offset_minutes), latitude, longitude
+        )
+
+    def _intensity_at_image(
+        self, image: Image.Image | None, latitude: float, longitude: float
+    ) -> tuple[str, str | None] | None:
+        """Classify a grid pixel for the configured location."""
+        if image is None or self.data is None:
             return None
         grid = self.data.get("grids", {}).get("ce")
         coordinates = grid.get("coordinates") if isinstance(grid, dict) else None
@@ -351,9 +472,9 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ):
             return None
 
-        x = round((longitude - west) / (east - west) * (self._radar_image.width - 1))
-        y = round((north - latitude) / (north - south) * (self._radar_image.height - 1))
-        red, green, blue, alpha = self._radar_image.getpixel((x, y))
+        x = round((longitude - west) / (east - west) * (image.width - 1))
+        y = round((north - latitude) / (north - south) * (image.height - 1))
+        red, green, blue, alpha = image.getpixel((x, y))
         color = f"#{red:02X}{green:02X}{blue:02X}" if alpha >= 16 else None
         return _classify_radar_pixel((red, green, blue, alpha)), color
 
