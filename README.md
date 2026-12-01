@@ -30,7 +30,7 @@
 | Feature | What you get |
 |---|---|
 | 🌦️ **Weather entity** | Current weather, 15-day (optionally 21-day) daily and 36-hour hourly forecast: temperature, wind, precipitation and precipitation chance |
-| 🌡️ **Sensors** | Temperature, condition (also as Hungarian text), sunrise, sunset and warning forecast; short text forecast is temporarily disabled |
+| 🌡️ **Sensors** | Temperature, condition (also as Hungarian text), short forecast title, sunrise, sunset and warning forecast |
 | ⚠️ **Weather alerts** | One multi-state sensor per alert type, plus an "Other alerts" sensor for new API types |
 | ⛈️ **Storm warning** | Thunderstorm forecast for the current or next hour |
 | 🌡️ **Weather stations** | Add a station by Időkép user ID; eight measurement sensors update every 10 minutes |
@@ -74,7 +74,7 @@ For pre-releases, append `-alpha`, `-beta`, `-rc`, or `-dev`, optionally followe
 | 🌡️ `sensor.idokep_erd_temperature` | Temperature (°C) |
 | ☁️ `sensor.idokep_erd_condition` | Condition, e.g. `rainy` |
 | 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Hungarian condition label, e.g. "erősen felhős" |
-| 📝 `sensor.idokep_erd_short_forecast` | Temporarily disabled; entity is retained for compatibility |
+| 📝 `sensor.idokep_erd_short_forecast` | Short forecast title from the API's `today.title` field |
 | 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Today's sunrise and sunset |
 | 📅 `sensor.idokep_erd_warning_forecast` | Today's warning note, e.g. "Szeles nap"; all days in the `days` attribute |
 | ⚠️ `sensor.idokep_erd_<alert_type>` | One sensor for each alert type; state is `none`, `yellow`, `orange` or `red` |
@@ -111,7 +111,7 @@ The old alert binary sensors are not carried over: they are replaced by one mult
 
 ### 🚧 Limits
 
-Current temperature, condition, sunrise/sunset, resolved place name, hourly/daily forecasts and coloured alerts use the Időkép Android app's API. The short text forecast is temporarily disabled, but its entity is retained for compatibility. The API provides up to 21 daily forecasts and does not provide daily precipitation amounts. Changes to the API can affect the relevant data; problems are logged. 🐞 Please report missing sky mappings or other problems in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
+Current temperature, condition, short forecast title, sunrise/sunset, resolved place name, hourly/daily forecasts and coloured alerts use the Időkép Android app's API. The short forecast sensor maps the title from the API's `today.title` field. The API provides up to 21 daily forecasts and does not provide daily precipitation amounts. Changes to the API can affect the relevant data; problems are logged. 🐞 Please report missing sky mappings or other problems in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
 
 Pollen and smog sensors are not provided.
 
@@ -176,7 +176,7 @@ Időjárási adatok, előrejelzés, riasztások és állomási mérések az [ido
 | Funkció | Mit kapsz |
 |---|---|
 | 🌦️ **Weather entitás** | Aktuális időjárás, 15 napos (választhatóan 21 napos) napi és 36 órás óránkénti előrejelzés: hőmérséklet, szél, csapadék és csapadékesély |
-| 🌡️ **Szenzorok** | Hőmérséklet, időjárási állapot (az idokep.hu magyar szövegével is), napkelte, napnyugta, figyelmeztető előrejelzés; a rövid szöveges előrejelzés ideiglenesen kikapcsolva |
+| 🌡️ **Szenzorok** | Hőmérséklet, időjárási állapot (az idokep.hu magyar szövegével is), rövid előrejelzés címe, napkelte, napnyugta és figyelmeztető előrejelzés |
 | ⚠️ **Riasztások** | Típusonként többállapotú szenzor (`none`/sárga/narancs/piros), valamint gyűjtőszenzor az új API-típusokhoz |
 | ⛈️ **Zivatar** | Zivatar az aktuális vagy a következő órában |
 | 🔌 **Kapcsolat** | Jelzi, ha az idokep.hu nem érhető el |
@@ -240,7 +240,7 @@ Egy „Érd” nevű helyszínnél (az entitásazonosítók a Home Assistant nye
 | 🌡️ `sensor.idokep_erd_temperature` | Aktuális hőmérséklet (°C) |
 | ☁️ `sensor.idokep_erd_condition` | Aktuális állapot Home Assistant formában (pl. `rainy`, `partlycloudy`) |
 | 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Aktuális állapot magyar megnevezése (pl. „erősen felhős”) |
-| 📝 `sensor.idokep_erd_short_forecast` | Ideiglenesen kikapcsolva; az entitás a kompatibilitás miatt megmarad |
+| 📝 `sensor.idokep_erd_short_forecast` | Rövid előrejelzés címe az API `today.title` mezőjéből |
 | 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Mai napkelte és napnyugta |
 | 📅 `sensor.idokep_erd_warning_forecast` | A mai figyelmeztetés (pl. „Szeles nap”); az összes nap a `days` attribútumban |
 | ⚠️ `sensor.idokep_erd_zivatar_riasztas` és a többi riasztásszenzor | Típusonként külön szenzor; állapota `none`, `yellow`, `orange` vagy `red` |
@@ -251,7 +251,7 @@ Egy „Érd” nevű helyszínnél (az entitásazonosítók a Home Assistant nye
 > [!NOTE]
 > Az entitásazonosítók a Home Assistant nyelvét követik az entitás létrehozásakor. A riasztás- és automatizálási példákban használt pontos azonosítókat a Beállítások → Eszközök és szolgáltatások → Entitások oldalon ellenőrizd.
 
-A **weather entitás** további attribútumai: `short_forecast` (jelenleg `null`), `precipitation` és `precipitation_probability` (a következő óra csapadéka mm-ben és csapadékesélye %-ban).
+A **weather entitás** további attribútumai: `short_forecast` (az API `today.title` mezőjéből), `precipitation` és `precipitation_probability` (a következő óra csapadéka mm-ben és csapadékesélye %-ban).
 
 #### 🌡️ Időjárás-állomás szenzorai
 
@@ -310,7 +310,7 @@ response_variable: elorejelzes
 | 📅 Napi | `datetime`, `condition`, `temperature` (max), `templow` (min) |
 | 🕐 Óránkénti | `datetime`, `condition`, `temperature`, `wind_speed` (km/h), `wind_bearing` (fok), `precipitation` (mm), `precipitation_probability` (%) |
 
-Az Időkép Android-alkalmazás API-ja adja az aktuális hőmérsékletet és állapotot, a riasztásokat, a napkelte/napnyugta adatokat, a településnév feloldását, valamint az órás és napi előrejelzést. A rövid szöveges előrejelzés ideiglenesen kikapcsolva marad, az entitás a kompatibilitás miatt megmarad. Az API legfeljebb 21 napi előrejelzést és nem tartalmaz napi csapadékmennyiséget.
+Az Időkép Android-alkalmazás API-ja adja az aktuális hőmérsékletet és állapotot, a `today.title` mezőből képzett rövid előrejelzést, a riasztásokat, a napkelte/napnyugta adatokat, a településnév feloldását, valamint az órás és napi előrejelzést. Az API legfeljebb 21 napi előrejelzést és nem tartalmaz napi csapadékmennyiséget.
 
 <a id="allapotok"></a>
 
@@ -504,7 +504,7 @@ Ha valami mégsem jelenik meg, nézd meg a **Beállítások → Rendszer → Nap
 
 ### 🚧 Korlátok
 
-- 🌐 **A település időjárását, előrejelzését és riasztásait az Időkép Android-alkalmazás API-ja adja.** A rövid szöveges előrejelzés ideiglenesen ki van kapcsolva. A nem ismert `sky` kódok naplózódnak; kérjük, jelentsd őket a [hibajegykezelőben](https://github.com/rinyakok/homeassistant_idokep/issues). Az API legfeljebb 21 napot és nem tartalmaz napi csapadékmennyiséget.
+- 🌐 **A település időjárását, előrejelzését és riasztásait az Időkép Android-alkalmazás API-ja adja.** A rövid előrejelzést az API `today.title` mezőjéből olvassa. A nem ismert `sky` kódok naplózódnak; kérjük, jelentsd őket a [hibajegykezelőben](https://github.com/rinyakok/homeassistant_idokep/issues). Az API legfeljebb 21 napot és nem tartalmaz napi csapadékmennyiséget.
 - 🌾 **Pollen- és szmogadatokhoz nem hoz létre szenzorokat.**
 - ⏱️ **Település-adatok frissítése 20 percenként** (két időjárási API-kérés); az állomási mérések 10 percenként frissülnek. A radarindex frissítése 5 percenként történik.
 - 🇭🇺 **Csak magyarországi települések**, és csak azok, amelyeket az idokep.hu ismer.

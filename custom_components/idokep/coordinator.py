@@ -338,6 +338,7 @@ def _night_condition(
 
 def _parse_current(
     payload: dict[str, Any],
+    short_forecast: str | None,
     now: datetime,
     sunrise: datetime | None,
     sunset: datetime | None,
@@ -354,7 +355,7 @@ def _parse_current(
         ATTR_API_CONDITION_HU: condition_hu,
         ATTR_API_NATIVE_TEMPERATURE: temperature,
         ATTR_API_NATIVE_TEMPERATURE_UNIT: UnitOfTemperature.CELSIUS,
-        ATTR_API_SHORT_FORECAST: None,
+        ATTR_API_SHORT_FORECAST: short_forecast,
         ATTR_API_SUNRISE: sunrise,
         ATTR_API_SUNSET: sunset,
     }
@@ -694,7 +695,13 @@ async def FetchWeatherData(
     hourly, daily, hazards, sunrise, sunset = _parse_api_forecasts(
         forecast_payload, forecast_days, budapest_tz, local_tz, now.date()
     )
-    current = _parse_current(current_payload, now, sunrise, sunset)
+    today = forecast_payload.get("today")
+    short_forecast = today.get("title") if isinstance(today, dict) else None
+    if isinstance(short_forecast, str):
+        short_forecast = short_forecast.strip() or None
+    else:
+        short_forecast = None
+    current = _parse_current(current_payload, short_forecast, now, sunrise, sunset)
     try:
         alerts = _parse_api_alerts(current_payload)
     except UpdateFailed as err:
