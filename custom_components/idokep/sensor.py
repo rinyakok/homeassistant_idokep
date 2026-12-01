@@ -28,6 +28,7 @@ from .const import (
     ATTR_API_CONDITION_HU,
     ATTR_API_CURRENT,
     ATTR_API_HAZARDS,
+    ATTR_API_LOCATION_COORDINATES,
     ATTR_API_NATIVE_TEMPERATURE,
     ATTR_API_SHORT_FORECAST,
     ATTR_API_SUNRISE,
@@ -44,6 +45,7 @@ from .coordinator import (
     WeatherUpdateCoordinator,
 )
 from .entity import idokep_device_info, idokep_station_device_info
+from .radar import DATA_RADAR, RADAR_INTENSITY_OPTIONS, RadarDataCoordinator
 from .station import StationUpdateCoordinator
 
 
@@ -296,10 +298,17 @@ async def async_setup_entry(
         )
         return
     coordinator = runtime.coordinator
-    async_add_entities(
+    entities: list[SensorEntity] = [
         IdokepSensor(coordinator, description)
         for description in (*SENSOR_TYPES, *ALERT_SENSOR_TYPES)
-    )
+    ]
+    coordinates = coordinator.data.get(ATTR_API_LOCATION_COORDINATES)
+    radar_runtime = hass.data.get(DATA_RADAR)
+    if coordinates is not None and radar_runtime is not None:
+        entities.append(
+            IdokepRadarIntensitySensor(radar_runtime.coordinator, entry, coordinates)
+        )
+    async_add_entities(entities)
 
 
 class IdokepSensor(CoordinatorEntity[WeatherUpdateCoordinator], SensorEntity):
@@ -368,4 +377,42 @@ class IdokepStationSensor(CoordinatorEntity[StationUpdateCoordinator], SensorEnt
             CONF_STATION_NAME: entry.data[CONF_STATION_NAME],
             CONF_STATION_PLACE: entry.data[CONF_STATION_PLACE],
             "measurement_timestamp": self.coordinator.data["timestamp"],
+        }
+
+
+class IdokepRadarIntensitySensor(CoordinatorEntity[RadarDataCoordinator], SensorEntity):
+    """Estimate precipitation intensity from the latest radar image pixel."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(RADAR_INTENSITY_OPTIONS)
+    _attr_icon = "mdi:weather-rainy"
+
+    def __init__(
+        self,
+        coordinator: RadarDataCoordinator,
+        entry: IdokepConfigEntry,
+        coordinates: tuple[float, float],
+    ) -> None:
+        """Initialize the location's radar intensity sensor."""
+        super().__init__(coordinator)
+        self._coordinates = coordinates
+        self._attr_unique_id = f"{entry.entry_id}_radar_intensity"
+        self._attr_device_info = idokep_device_info(entry)
+        self._attr_translation_key = "radar_intensity"
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the estimated radar intensity at the configured location."""
+        reading = self.coordinator.intensity_at(*self._coordinates)
+        return reading[0] if reading is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the source frame time and sampled radar color."""
+        reading = self.coordinator.intensity_at(*self._coordinates)
+        return {
+            "radar_frame_time": self.coordinator.radar_frame_time,
+            "radar_pixel_color": reading[1] if reading is not None else None,
         }

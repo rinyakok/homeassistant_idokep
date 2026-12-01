@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, time, timedelta, timezone
+from functools import lru_cache
+from io import BytesIO
 from urllib.parse import unquote
 
 import pytest
+from PIL import Image
 
 FIXTURE_TIME = "2026-11-18T13:58:00+01:00"
 
@@ -167,6 +170,21 @@ def _radar_api_response() -> dict:
     }
 
 
+@lru_cache(maxsize=1)
+def _radar_frame_image() -> bytes:
+    """Return a transparent synthetic radar image with one green echo."""
+    bounds = (12.0, 43.0, 26.0, 51.0)
+    width, height = 2140, 1756
+    latitude, longitude = 47.3773, 18.9215
+    x = round((longitude - bounds[0]) / (bounds[2] - bounds[0]) * (width - 1))
+    y = round((bounds[3] - latitude) / (bounds[3] - bounds[1]) * (height - 1))
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    image.putpixel((x, y), (0, 255, 0, 255))
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
 class FakeResponse:
     """Minimal stand-in for an aiohttp response."""
 
@@ -175,6 +193,7 @@ class FakeResponse:
         self._body = text.encode()
         self._read_position = 0
         self.content = self
+        self.headers = {"Content-Type": "application/json"}
 
     @property
     def content_length(self) -> int:
@@ -205,6 +224,15 @@ class FakeResponse:
         return None
 
 
+class FakeImageResponse(FakeResponse):
+    """Stand-in for a binary radar PNG response."""
+
+    def __init__(self, body: bytes) -> None:
+        super().__init__("")
+        self._body = body
+        self.headers = {"Content-Type": "image/png"}
+
+
 class FakeClientSession:
     """Serves synthetic API responses instead of live data."""
 
@@ -221,6 +249,7 @@ class FakeClientSession:
         self.current_api_response = _current_weather_api_response()
         self.api_response = _weather_api_response()
         self.radar_api_response = _radar_api_response()
+        self.radar_image = _radar_frame_image()
         self.station_api_response = {
             "helyseg": "Csesztreg",
             "fullnev": "vorylacu",
@@ -255,6 +284,9 @@ class FakeClientSession:
             )
         if "/radar/eu/frames.json" in url:
             return FakeResponse(json.dumps(self.radar_api_response))
+        radar_frame = self.radar_api_response["frames"][-1]["ce"]
+        if url == f"https://www.idokep.hu{radar_frame}":
+            return FakeImageResponse(self.radar_image)
         if "/api/current_weather/" in url:
             if self.current_api_error is not None:
                 raise self.current_api_error

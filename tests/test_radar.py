@@ -20,6 +20,7 @@ from custom_components.idokep.radar import (
     RadarDataCoordinator,
     RadarIndexView,
     RadarTileView,
+    _classify_radar_pixel,
     _is_radar_asset_path,
     _process_radar_index,
 )
@@ -36,6 +37,20 @@ class FakeResponseContent:
         chunk = self._body.read(size)
         self.bytes_read += len(chunk)
         return chunk
+
+
+@pytest.mark.parametrize(
+    ("rgba", "expected"),
+    [
+        ((0, 0, 0, 0), "no_precipitation"),
+        ((0, 255, 0, 255), "light"),
+        ((255, 255, 0, 255), "moderate"),
+        ((255, 0, 0, 255), "heavy"),
+    ],
+)
+def test_classify_radar_pixel(rgba, expected) -> None:
+    """Transparent and radar palette colors map to broad intensity categories."""
+    assert _classify_radar_pixel(rgba) == expected
 
 
 def test_process_radar_index_rewrites_assets_for_home_assistant(
@@ -93,13 +108,18 @@ def test_radar_asset_paths_reject_other_resources(path: str) -> None:
 async def test_radar_coordinator_fetches_and_normalizes_index(
     hass, fake_idokep
 ) -> None:
-    """The coordinator fetches and caches the processed radar index."""
+    """The coordinator fetches the processed index and latest raster."""
     coordinator = RadarDataCoordinator(hass)
     await coordinator.async_refresh()
 
     assert coordinator.data is not None
     assert coordinator.data["generated"] == "2026-11-18T13:55:00Z"
-    assert fake_idokep.requested == ["https://www.idokep.hu/radar/eu/frames.json"]
+    assert fake_idokep.requested == [
+        "https://www.idokep.hu/radar/eu/frames.json",
+        "https://www.idokep.hu/radar/eu/ce_202611181350.png",
+    ]
+    assert coordinator.radar_frame_time == "2026-11-18T13:50:00Z"
+    assert coordinator.intensity_at(47.3773, 18.9215) == ("light", "#00FF00")
 
 
 async def test_radar_coordinator_stops_reading_oversized_index(
