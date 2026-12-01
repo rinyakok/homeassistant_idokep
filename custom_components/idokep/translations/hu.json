@@ -71,6 +71,15 @@
       "short_forecast": {
         "name": "Rövid előrejelzés"
       },
+      "radar_intensity": {
+        "name": "Radarintenzitás",
+        "state": {
+          "no_precipitation": "Nincs csapadék",
+          "light": "Gyenge",
+          "moderate": "Közepes",
+          "heavy": "Erős"
+        }
+      },
       "sunrise": {
         "name": "Napkelte"
       },
