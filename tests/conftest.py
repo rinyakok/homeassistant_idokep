@@ -84,7 +84,7 @@ def _weather_api_response() -> dict:
             }
         )
     return {
-        "today": {"city": "Érd"},
+        "today": {"city": "Érd", "title": "Synthetic forecast title"},
         "next_hours": next_hours,
         "next_days": next_days,
     }

@@ -541,13 +541,16 @@ async def test_reconfigure_same_place_other_spelling(
 
 
 async def test_new_sensor_states(hass: HomeAssistant, fake_idokep) -> None:
-    """Hungarian condition, disabled short forecast, sun times and binary sensors."""
+    """Hungarian condition, short forecast, sun times and binary sensors."""
     await _setup(hass)
 
     assert hass.states.get("sensor.idokep_erd_condition_hungarian").state == (
         "erősen felhős"
     )
-    assert hass.states.get("sensor.idokep_erd_short_forecast").state == "unknown"
+    assert (
+        hass.states.get("sensor.idokep_erd_short_forecast").state
+        == "Synthetic forecast title"
+    )
     assert hass.states.get("sensor.idokep_erd_sunrise").state == (
         "2026-11-18T05:54:00+00:00"
     )
@@ -562,11 +565,11 @@ async def test_new_sensor_states(hass: HomeAssistant, fake_idokep) -> None:
 
 
 async def test_weather_extra_attributes(hass: HomeAssistant, fake_idokep) -> None:
-    """The short forecast is disabled; current-hour rain values remain."""
+    """Short forecast and current-hour rain values are exposed."""
     await _setup(hass, _entry(coordinates=(47.3773, 18.9215)))
 
     attributes = hass.states.get("weather.idokep_erd").attributes
-    assert attributes["short_forecast"] is None
+    assert attributes["short_forecast"] == "Synthetic forecast title"
     assert attributes["precipitation"] == 0.0
     assert attributes["precipitation_probability"] == 0
     assert attributes["latitude"] == 47.3773
