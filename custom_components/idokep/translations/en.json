@@ -71,6 +71,15 @@
       "short_forecast": {
         "name": "Short forecast"
       },
+      "radar_intensity": {
+        "name": "Radar intensity",
+        "state": {
+          "no_precipitation": "No precipitation",
+          "light": "Light",
+          "moderate": "Moderate",
+          "heavy": "Heavy"
+        }
+      },
       "sunrise": {
         "name": "Sunrise"
       },

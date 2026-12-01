@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import re
+from colorsys import rgb_to_hsv
 from datetime import timedelta
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -16,6 +18,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from PIL import Image
 
 from .const import DOMAIN
 
@@ -38,6 +41,12 @@ _RADAR_ASSET_PATTERN = re.compile(
     r"|/assets/radarterkep/hungary-inverse\.geojson)"
 )
 _RADAR_TILE_QUERY_SAFE = "/{}"
+RADAR_INTENSITY_OPTIONS = (
+    "no_precipitation",
+    "light",
+    "moderate",
+    "heavy",
+)
 
 
 async def _read_limited_response(
@@ -70,6 +79,28 @@ def _proxy_url(path: Any) -> str | None:
     if not _is_radar_asset_path(path):
         return None
     return f"{RADAR_TILE_API_PATH}?path={quote(path, safe=_RADAR_TILE_QUERY_SAFE)}"
+
+
+def _classify_radar_pixel(rgba: tuple[int, int, int, int]) -> str:
+    """Map a radar palette pixel to a broad, non-quantitative intensity."""
+    red, green, blue, alpha = rgba
+    if alpha < 16 or max(red, green, blue) < 8:
+        return "no_precipitation"
+    hue, _, _ = rgb_to_hsv(red / 255, green / 255, blue / 255)
+    if hue < 0.055 or hue >= 0.78:
+        return "heavy"
+    if hue < 0.20:
+        return "moderate"
+    return "light"
+
+
+def _decode_radar_image(body: bytes, width: int, height: int) -> Image.Image:
+    """Decode and validate a radar PNG outside the event loop."""
+    with Image.open(BytesIO(body)) as image:
+        if image.format != "PNG" or image.size != (width, height):
+            raise ValueError("Radar frame dimensions do not match its grid")
+        image.load()
+        return image.convert("RGBA")
 
 
 def _process_radar_index(payload: Any) -> dict[str, Any]:
@@ -191,6 +222,8 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the shared radar coordinator."""
+        self._radar_image: Image.Image | None = None
+        self.radar_frame_time: str | None = None
         super().__init__(
             hass,
             _LOGGER,
@@ -218,7 +251,111 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise
         except (aiohttp.ClientError, TimeoutError, TypeError, ValueError) as err:
             raise UpdateFailed(f"Error fetching Időkép radar index: {err}") from err
-        return _process_radar_index(payload)
+        processed = _process_radar_index(payload)
+        self._radar_image = None
+        self.radar_frame_time = None
+        try:
+            await self._load_latest_radar_image(payload)
+        except (
+            aiohttp.ClientError,
+            TimeoutError,
+            OSError,
+            ValueError,
+            Image.DecompressionBombError,
+        ) as err:
+            _LOGGER.warning("Unable to read latest Időkép radar image: %s", err)
+        return processed
+
+    async def _load_latest_radar_image(self, payload: dict[str, Any]) -> None:
+        """Load the latest central-Europe raster used for location readings."""
+        frames = payload.get("frames")
+        grid = payload.get("grids", {}).get("ce")
+        if not isinstance(frames, list) or not isinstance(grid, dict):
+            return
+        width = grid.get("width")
+        height = grid.get("height")
+        if (
+            not isinstance(width, int)
+            or isinstance(width, bool)
+            or not isinstance(height, int)
+            or isinstance(height, bool)
+            or width <= 0
+            or height <= 0
+            or width * height > 10_000_000
+        ):
+            raise ValueError("Radar grid dimensions are invalid")
+
+        frame = next(
+            (
+                item
+                for item in reversed(frames)
+                if isinstance(item, dict)
+                and isinstance(item.get("time"), str)
+                and isinstance(item.get("ce"), str)
+                and item["ce"].endswith(".png")
+                and _is_radar_asset_path(item["ce"])
+            ),
+            None,
+        )
+        if frame is None:
+            _LOGGER.debug("The Időkép radar index has no central-Europe PNG frame")
+            return
+
+        session = async_get_clientsession(self.hass)
+        async with session.get(
+            f"{RADAR_BASE_URL}{frame['ce']}", timeout=RADAR_REQUEST_TIMEOUT
+        ) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
+            if content_type != "image/png":
+                raise ValueError("Radar frame is not a PNG image")
+            if (
+                response.content_length is not None
+                and response.content_length > MAX_RADAR_ASSET_BYTES
+            ):
+                raise ValueError("Radar frame is too large")
+            body = await _read_limited_response(response, MAX_RADAR_ASSET_BYTES)
+        if body is None:
+            raise ValueError("Radar frame is too large")
+
+        self._radar_image = await self.hass.async_add_executor_job(
+            _decode_radar_image, body, width, height
+        )
+        self.radar_frame_time = frame["time"]
+
+    def intensity_at(
+        self, latitude: float, longitude: float
+    ) -> tuple[str, str | None] | None:
+        """Return the classified radar pixel and its color at a location."""
+        if self._radar_image is None or self.data is None:
+            return None
+        grid = self.data.get("grids", {}).get("ce")
+        coordinates = grid.get("coordinates") if isinstance(grid, dict) else None
+        if not isinstance(coordinates, list) or len(coordinates) < 3:
+            return None
+        try:
+            west = coordinates[0][0]
+            north = coordinates[0][1]
+            east = coordinates[2][0]
+            south = coordinates[2][1]
+        except (IndexError, TypeError):
+            return None
+        if (
+            not all(
+                isinstance(value, (int, float)) for value in (west, south, east, north)
+            )
+            or not west <= longitude <= east
+            or not south <= latitude <= north
+            or east <= west
+            or north <= south
+        ):
+            return None
+
+        x = round((longitude - west) / (east - west) * (self._radar_image.width - 1))
+        y = round((north - latitude) / (north - south) * (self._radar_image.height - 1))
+        red, green, blue, alpha = self._radar_image.getpixel((x, y))
+        color = f"#{red:02X}{green:02X}{blue:02X}" if alpha >= 16 else None
+        return _classify_radar_pixel((red, green, blue, alpha)), color
 
 
 class RadarIndexView(HomeAssistantView):
