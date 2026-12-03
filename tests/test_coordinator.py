@@ -178,6 +178,32 @@ async def test_hourly_rain_chance_without_amount(weather) -> None:
     assert chances["2026-11-18T14:00:00+01:00"] == 0
 
 
+async def test_hourly_rain_placeholder_with_zero_probability(freezer) -> None:
+    """The API's 1 mm placeholder is not precipitation when probability is zero."""
+    freezer.move_to(FIXTURE_TIME)
+    session = FakeClientSession()
+    for hour in session.api_response["next_hours"]:
+        hour["rain"] = "1"
+        hour["rain_percentage"] = "0"
+
+    data = await _fetch(session)
+
+    assert {hour["precipitation"] for hour in data["hourly_forecast"]} == {0}
+
+
+async def test_hourly_rain_amount_with_positive_probability_is_preserved(
+    freezer,
+) -> None:
+    """A real hourly amount is retained when the API forecasts rain."""
+    freezer.move_to(FIXTURE_TIME)
+    session = FakeClientSession()
+    session.api_response["next_hours"][0].update({"rain": "1", "rain_percentage": "30"})
+
+    data = await _fetch(session)
+
+    assert data["hourly_forecast"][0]["precipitation"] == 1
+
+
 async def test_hourly_times_follow_local_time_zone(freezer) -> None:
     """Forecast times are converted to the Home Assistant time zone."""
     freezer.move_to(FIXTURE_TIME)
