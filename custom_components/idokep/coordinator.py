@@ -399,6 +399,15 @@ API_ALERT_TYPES = {
 _unknown_api_alert_types: set[str] = set()
 
 
+def _parse_api_precipitation(hour: dict[str, Any]) -> int | float | None:
+    """Ignore the API's 1 mm placeholder when rain probability is zero."""
+    amount = _parse_api_number(hour.get("rain"))
+    probability = _parse_api_number(hour.get("rain_percentage"))
+    if amount == 1 and probability == 0:
+        return 0
+    return amount
+
+
 def _parse_api_alerts(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Convert current and today's API alerts to per-type severity records."""
     alert_data = payload.get("alert")
@@ -608,7 +617,7 @@ def _parse_api_forecasts(
             ("temperature", _parse_api_number(hour.get("temp"))),
             ("wind_speed", _parse_api_number(hour.get("wind_speed"))),
             ("wind_bearing", _parse_api_number(hour.get("wind_direction"))),
-            ("precipitation", _parse_api_number(hour.get("rain"))),
+            ("precipitation", _parse_api_precipitation(hour)),
             (
                 "precipitation_probability",
                 _parse_api_number(hour.get("rain_percentage")),
