@@ -134,6 +134,11 @@ async def test_radar_coordinator_fetches_and_normalizes_index(
         30: "2026-11-18T14:20:00Z",
         60: "2026-11-18T14:50:00Z",
     }
+    assert all(
+        headers is not None
+        and headers["User-Agent"].startswith("HomeAssistant-idokep/")
+        for headers in fake_idokep.headers
+    )
 
 
 async def test_radar_coordinator_stops_reading_oversized_index(
@@ -158,8 +163,10 @@ async def test_radar_coordinator_stops_reading_oversized_index(
             return None
 
     class IndexSession:
-        def get(self, url: str, timeout=None) -> OversizedResponse:
+        def get(self, url: str, headers=None, timeout=None) -> OversizedResponse:
             assert url == radar.RADAR_INDEX_URL
+            assert headers is not None
+            assert headers["User-Agent"].startswith("HomeAssistant-idokep/")
             return OversizedResponse()
 
     monkeypatch.setattr(radar, "async_get_clientsession", lambda _: IndexSession())
@@ -227,11 +234,16 @@ async def test_radar_tile_view_proxies_image_from_fixed_upstream(monkeypatch) ->
             return None
 
     class ImageSession:
-        def get(self, url: str, timeout=None) -> ImageResponse:
+        def get(self, url: str, headers=None, timeout=None) -> ImageResponse:
             assert url == expected_url
+            assert headers == {"User-Agent": "test"}
             return ImageResponse()
 
+    async def request_headers(_hass) -> dict[str, str]:
+        return {"User-Agent": "test"}
+
     monkeypatch.setattr(radar, "async_get_clientsession", lambda hass: ImageSession())
+    monkeypatch.setattr(radar, "async_request_headers", request_headers)
     request = SimpleNamespace(
         query={"path": "/radar/eu/frame.png"},
         app={"hass": object()},
@@ -268,10 +280,15 @@ async def test_radar_tile_view_stops_reading_oversized_chunked_response(
             return None
 
     class ImageSession:
-        def get(self, url: str, timeout=None) -> OversizedResponse:
+        def get(self, url: str, headers=None, timeout=None) -> OversizedResponse:
+            assert headers == {"User-Agent": "test"}
             return OversizedResponse()
 
+    async def request_headers(_hass) -> dict[str, str]:
+        return {"User-Agent": "test"}
+
     monkeypatch.setattr(radar, "async_get_clientsession", lambda hass: ImageSession())
+    monkeypatch.setattr(radar, "async_request_headers", request_headers)
     request = SimpleNamespace(
         query={"path": "/radar/eu/frame.png"},
         app={"hass": object()},
@@ -304,11 +321,16 @@ async def test_radar_tile_view_proxies_country_mask(monkeypatch) -> None:
             return None
 
     class MaskSession:
-        def get(self, url: str, timeout=None) -> MaskResponse:
+        def get(self, url: str, headers=None, timeout=None) -> MaskResponse:
             assert url == expected_url
+            assert headers == {"User-Agent": "test"}
             return MaskResponse()
 
+    async def request_headers(_hass) -> dict[str, str]:
+        return {"User-Agent": "test"}
+
     monkeypatch.setattr(radar, "async_get_clientsession", lambda hass: MaskSession())
+    monkeypatch.setattr(radar, "async_request_headers", request_headers)
     request = SimpleNamespace(
         query={"path": RADAR_COUNTRY_MASK_PATH},
         app={"hass": object()},
