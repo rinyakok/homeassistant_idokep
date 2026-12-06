@@ -22,6 +22,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from PIL import Image
 
 from .const import DOMAIN
+from .coordinator import async_request_headers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -272,6 +273,7 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Initialize the shared radar coordinator."""
         self._radar_image: Image.Image | None = None
         self._forecast_images: dict[int, Image.Image] = {}
+        self.request_headers: dict[str, str] | None = None
         self.radar_forecast_times: dict[int, str] = {}
         self.radar_frame_time: str | None = None
         super().__init__(
@@ -283,9 +285,13 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch, validate and normalize the radar index."""
+        if self.request_headers is None:
+            self.request_headers = await async_request_headers(self.hass)
         try:
             async with async_get_clientsession(self.hass).get(
-                RADAR_INDEX_URL, timeout=RADAR_REQUEST_TIMEOUT
+                RADAR_INDEX_URL,
+                headers=self.request_headers,
+                timeout=RADAR_REQUEST_TIMEOUT,
             ) as response:
                 response.raise_for_status()
                 if (
@@ -411,7 +417,9 @@ class RadarDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch, validate and decode one central-Europe PNG raster."""
         session = async_get_clientsession(self.hass)
         async with session.get(
-            f"{RADAR_BASE_URL}{path}", timeout=RADAR_REQUEST_TIMEOUT
+            f"{RADAR_BASE_URL}{path}",
+            headers=self.request_headers,
+            timeout=RADAR_REQUEST_TIMEOUT,
         ) as response:
             response.raise_for_status()
             content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
@@ -534,8 +542,11 @@ class RadarTileView(HomeAssistantView):
             return self.json({"error": "Invalid radar asset path"}, 400)
 
         try:
+            request_headers = await async_request_headers(request.app["hass"])
             async with async_get_clientsession(request.app["hass"]).get(
-                f"{RADAR_BASE_URL}{path}", timeout=RADAR_REQUEST_TIMEOUT
+                f"{RADAR_BASE_URL}{path}",
+                headers=request_headers,
+                timeout=RADAR_REQUEST_TIMEOUT,
             ) as response:
                 response.raise_for_status()
                 content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
