@@ -169,16 +169,6 @@
       "storm_expected_1h": {
         "name": "Storm in the next hour"
       }
-    },
-    "image": {
-      "latest_radar_image": {
-        "name": "Latest radar image"
-      }
-    },
-    "camera": {
-      "radar_image_stream": {
-        "name": "Radar image stream"
-      }
     }
   },
   "options": {
@@ -201,22 +191,6 @@
       "options": {
         "15": "15 days",
         "21": "21 days"
-      }
-    },
-    "station_update_interval": {
-      "options": {
-        "5": "5 minutes",
-        "10": "10 minutes",
-        "15": "15 minutes",
-        "20": "20 minutes",
-        "25": "25 minutes",
-        "30": "30 minutes",
-        "35": "35 minutes",
-        "40": "40 minutes",
-        "45": "45 minutes",
-        "50": "50 minutes",
-        "55": "55 minutes",
-        "60": "1 hour"
       }
     }
   }

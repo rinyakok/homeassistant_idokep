@@ -169,16 +169,6 @@
       "storm_expected_1h": {
         "name": "Zivatar a következő órában"
       }
-    },
-    "image": {
-      "latest_radar_image": {
-        "name": "Legfrissebb radarkép"
-      }
-    },
-    "camera": {
-      "radar_image_stream": {
-        "name": "Radar képsorozat"
-      }
     }
   },
   "options": {
@@ -201,22 +191,6 @@
       "options": {
         "15": "15 nap",
         "21": "21 nap"
-      }
-    },
-    "station_update_interval": {
-      "options": {
-        "5": "5 perc",
-        "10": "10 perc",
-        "15": "15 perc",
-        "20": "20 perc",
-        "25": "25 perc",
-        "30": "30 perc",
-        "35": "35 perc",
-        "40": "40 perc",
-        "45": "45 perc",
-        "50": "50 perc",
-        "55": "55 perc",
-        "60": "1 óra"
       }
     }
   }

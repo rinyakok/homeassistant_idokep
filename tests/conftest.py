@@ -224,10 +224,7 @@ class FakeResponse:
         return chunk
 
     async def text(self) -> str:
-        return self._content.decode()
-
-    async def read(self) -> bytes:
-        return self._content
+        return self._text
 
     async def json(self) -> object:
         return json.loads(self._text)
