@@ -163,8 +163,10 @@ async def test_radar_coordinator_stops_reading_oversized_index(
             return None
 
     class IndexSession:
-        def get(self, url: str, timeout=None) -> OversizedResponse:
+        def get(self, url: str, headers=None, timeout=None) -> OversizedResponse:
             assert url == radar.RADAR_INDEX_URL
+            assert headers is not None
+            assert headers["User-Agent"].startswith("HomeAssistant-idokep/")
             return OversizedResponse()
 
     monkeypatch.setattr(radar, "async_get_clientsession", lambda _: IndexSession())
