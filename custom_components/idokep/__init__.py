@@ -71,6 +71,14 @@ class RadarRuntime:
 IdokepConfigEntry = ConfigEntry[IdokepData | IdokepStationData]
 
 
+def get_entry_data(entry: IdokepConfigEntry) -> IdokepData | IdokepStationData:
+    """Return runtime data for a successfully set up config entry."""
+    runtime_data = entry.runtime_data
+    if runtime_data is None:
+        raise RuntimeError(f"Időkép entry {entry.entry_id} has no runtime data")
+    return runtime_data
+
+
 def _remove_obsolete_alert_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove the previous binary alert entities from the entity registry."""
     registry = er.async_get(hass)

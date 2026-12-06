@@ -17,7 +17,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import IdokepConfigEntry, get_entry_data
+from . import IdokepConfigEntry, IdokepData, get_entry_data
 from .const import (
     ATTR_API_CONDITION,
     ATTR_API_CURRENT,
@@ -40,7 +40,10 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the weather entity of one location."""
-    async_add_entities([IdokepWeather(get_entry_data(hass, entry).coordinator)])
+    runtime = get_entry_data(entry)
+    if not isinstance(runtime, IdokepData):
+        raise RuntimeError("Időkép weather requires a location entry")
+    async_add_entities([IdokepWeather(runtime.coordinator)])
 
 
 class IdokepWeather(SingleCoordinatorWeatherEntity[WeatherUpdateCoordinator]):

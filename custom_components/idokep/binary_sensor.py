@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import IdokepConfigEntry, get_entry_data
+from . import IdokepConfigEntry, IdokepData, get_entry_data
 from .const import ATTR_API_HOURLY_FORECAST, ATTRIBUTION
 from .coordinator import WeatherUpdateCoordinator
 from .entity import idokep_device_info
@@ -46,7 +46,10 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the binary sensors of one location."""
-    coordinator = get_entry_data(hass, entry).coordinator
+    runtime = get_entry_data(entry)
+    if not isinstance(runtime, IdokepData):
+        raise RuntimeError("Időkép binary sensors require a location entry")
+    coordinator = runtime.coordinator
     async_add_entities(
         [
             IdokepConnectivitySensor(coordinator, CONNECTIVITY),

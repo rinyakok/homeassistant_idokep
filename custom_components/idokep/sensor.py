@@ -295,7 +295,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up sensors for one location or weather station."""
-    runtime = get_entry_data(hass, entry)
+    runtime = get_entry_data(entry)
     if isinstance(runtime, IdokepStationData):
         async_add_entities(
             IdokepStationSensor(runtime.coordinator, description)
