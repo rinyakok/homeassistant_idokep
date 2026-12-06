@@ -4,11 +4,8 @@
       "user": {
         "title": "Időkép adatforrás hozzáadása",
         "menu_options": {
-          "location": "Időjárási helyszín",
-          "station": "Térképes állomásszenzorok",
-          "smog": "Szmogszenzorok",
-          "pollen": "Pollenszenzorok",
-          "radar": "Radarkép és -stream"
+          "location": "Településes időjárás",
+          "station_user": "Időjárás-állomás"
         }
       },
       "location": {
@@ -21,39 +18,23 @@
           "location": "Település neve. Az ékezet elhagyható: az \"erd\" is Érdet jelenti."
         }
       },
+      "station_user": {
+        "title": "Állomás felhasználója",
+        "description": "Add meg annak az Időkép-felhasználónak az azonosítóját, akihez az állomás tartozik.",
+        "data": {
+          "station_user": "Időkép user azonosító"
+        }
+      },
       "station": {
-        "title": "Térképes állomás hozzáadása",
-        "description": "Válassz egy elérhető állomást a legördülő listából. Minden állomás külön eszközként jelenik meg.",
+        "title": "Állomás kiválasztása",
+        "description": "Az API ezt az állomást találta a megadott felhasználóhoz.",
         "data": {
-          "measurement_point": "Állomás"
-        },
-        "data_description": {
-          "measurement_point": "A lista az Időkép térképein elérhető állomásokat tartalmazza."
-        }
-      },
-      "smog": {
-        "title": "Szmogszenzorok hozzáadása",
-        "description": "Válassz egy települést az Időkép szmogtérképén elérhetők közül. Üres mező esetén a hozzáadás megszakad.",
-        "data": {
-          "smog_city": "Település"
-        },
-        "data_description": {
-          "smog_city": "A kiválasztott település mérőállomásai külön szenzorokként jelennek meg."
-        }
-      },
-      "pollen": {
-        "title": "Pollenszenzorok hozzáadása",
-        "description": "Válassz egy települést az Időkép pollentérképén elérhetők közül. Üres mező esetén a hozzáadás megszakad.",
-        "data": {
-          "pollen_city": "Település"
-        },
-        "data_description": {
-          "pollen_city": "A kiválasztott település pollenszintjei külön szenzorokként jelennek meg."
+          "station_id": "Időjárás-állomás"
         }
       },
       "reconfigure": {
-        "title": "Helyszín módosítása",
-        "description": "Az entitásazonosítók nem változnak, így a vezérlőpultok és az automatizálások tovább működnek.",
+        "title": "Beállítás módosítása",
+        "description": "A településes bejegyzéseknél az entitásazonosítók nem változnak.",
         "data": {
           "location": "Helyszín"
         },
@@ -64,23 +45,16 @@
     },
     "error": {
       "cannot_connect": "Nem sikerült csatlakozni az idokep.hu-hoz. Próbáld újra később.",
-      "location_not_found": "Ehhez a helyszínhez nincs időjárási adat az idokep.hu-n.",
-      "location_fallback": "Ezt a települést az idokep.hu nem ismeri, helyette ezt mutatja: {shown}. Ellenőrizd az írásmódot.",
-      "station_required": "Válassz egy állomást a listából."
+      "location_not_found": "Ehhez a helyszínhez nincs időjárási adat az Időkép API-ban.",
+      "location_fallback": "Ezt a települést az Időkép API nem ismeri, helyette ezt adja vissza: {shown}. Ellenőrizd az írásmódot.",
+      "invalid_station_user": "Adj meg egy Időkép-felhasználói azonosítót.",
+      "station_not_found": "Ehhez a felhasználóhoz nem található időjárás-állomás.",
+      "invalid_station_response": "Az Időkép állomás API válasza nem értelmezhető.",
+      "invalid_station_selection": "Érvénytelen állomásválasztás. Próbáld újra."
     },
     "abort": {
-      "already_configured": "Ez az adatforrás már hozzá van adva.",
-      "reconfigure_successful": "A helyszín módosult.",
-      "not_supported": "Ezt a beállítást az integráció automatikusan kezeli.",
-      "radar_no_options": "A globális radarbejegyzéshez nincs további beállítás.",
-      "sensor_no_options": "Ehhez a szenzorbejegyzéshez nincs beállítható opció.",
-      "map_unavailable": "Nem sikerült betölteni az Időkép térképét. Próbáld újra később.",
-      "no_smog_cities": "Nem található mérési adattal rendelkező település a szmogtérképen.",
-      "no_pollen_cities": "Nem található mérési adattal rendelkező település a pollentérképen.",
-      "city_not_selected": "Nem választottál települést, ezért nem jött létre szenzorbejegyzés.",
-      "city_not_available": "A kiválasztott település már nem érhető el a térképen.",
-      "no_stations": "Nem található állomás az Időkép térképein.",
-      "station_not_available": "A kiválasztott állomás már nem érhető el a térképeken."
+      "already_configured": "Ez a helyszín vagy állomás már hozzá van adva.",
+      "reconfigure_successful": "A helyszín módosult."
     }
   },
   "entity": {
@@ -97,6 +71,33 @@
       "short_forecast": {
         "name": "Rövid előrejelzés"
       },
+      "radar_intensity": {
+        "name": "Radarintenzitás",
+        "state": {
+          "no_precipitation": "Nincs csapadék",
+          "light": "Gyenge",
+          "moderate": "Közepes",
+          "heavy": "Erős"
+        }
+      },
+      "radar_intensity_30min": {
+        "name": "Radarintenzitás 30 perc múlva",
+        "state": {
+          "no_precipitation": "Nincs csapadék",
+          "light": "Gyenge",
+          "moderate": "Közepes",
+          "heavy": "Erős"
+        }
+      },
+      "radar_intensity_60min": {
+        "name": "Radarintenzitás 60 perc múlva",
+        "state": {
+          "no_precipitation": "Nincs csapadék",
+          "light": "Gyenge",
+          "moderate": "Közepes",
+          "heavy": "Erős"
+        }
+      },
       "sunrise": {
         "name": "Napkelte"
       },
@@ -106,41 +107,59 @@
       "warning_forecast": {
         "name": "Figyelmeztető előrejelzés"
       },
+      "alert_zivatar": {
+        "name": "Zivatar riasztás"
+      },
+      "alert_szel": {
+        "name": "Szélriasztás"
+      },
+      "alert_eso": {
+        "name": "Esőriasztás"
+      },
+      "alert_onoseso": {
+        "name": "Ónos eső riasztás"
+      },
+      "alert_hofuvas": {
+        "name": "Hófúvás riasztás"
+      },
+      "alert_ho": {
+        "name": "Hó riasztás"
+      },
+      "alert_kod": {
+        "name": "Ködriasztás"
+      },
+      "alert_fagy": {
+        "name": "Fagyriasztás"
+      },
+      "alert_meleg": {
+        "name": "Melegriasztás"
+      },
+      "alert_other": {
+        "name": "Egyéb riasztás"
+      },
       "station_temperature": {
         "name": "Állomási hőmérséklet"
       },
-      "station_precipitation": {
-        "name": "Állomási csapadék (24 óra)"
+      "station_pressure": {
+        "name": "Állomási légnyomás"
+      },
+      "station_wind_direction": {
+        "name": "Állomási szélirány"
       },
       "station_wind_speed": {
-        "name": "Állomási szélsebesség"
+        "name": "Állomási szélerő"
       },
       "station_wind_gust": {
         "name": "Állomási széllökés"
       },
-      "pollen_grass": {
-        "name": "Pázsitfűfélék pollenje"
+      "station_humidity": {
+        "name": "Állomási páratartalom"
       },
-      "pollen_plantain": {
-        "name": "Útifű pollenje"
+      "station_rain_intensity": {
+        "name": "Állomási csapadékintenzitás"
       },
-      "pollen_nettle": {
-        "name": "Csalánfélék pollenje"
-      },
-      "pollen_hemp": {
-        "name": "Kenderfélék pollenje"
-      },
-      "pollen_goosefoot": {
-        "name": "Libatopfélék pollenje"
-      },
-      "pollen_ragweed": {
-        "name": "Parlagfű pollenje"
-      },
-      "pollen_mugwort": {
-        "name": "Üröm pollenje"
-      },
-      "pollen_mold": {
-        "name": "Gombaspóra"
+      "station_daily_rain": {
+        "name": "Állomási 24 órás csapadék"
       }
     },
     "binary_sensor": {
@@ -149,28 +168,6 @@
       },
       "storm_expected_1h": {
         "name": "Zivatar a következő órában"
-      },
-      "weather_alert": {
-        "name": "Időjárási riasztás"
-      },
-      "alert_yellow": {
-        "name": "Sárga riasztás"
-      },
-      "alert_orange": {
-        "name": "Narancs riasztás"
-      },
-      "alert_red": {
-        "name": "Piros riasztás"
-      }
-    },
-    "image": {
-      "latest_radar_image": {
-        "name": "Legfrissebb radarkép"
-      }
-    },
-    "camera": {
-      "radar_image_stream": {
-        "name": "Radar képsorozat"
       }
     }
   },
@@ -178,17 +175,14 @@
     "step": {
       "init": {
         "title": "Időkép beállítások",
-        "description": "A 30 napos előrejelzéshez frissítésenként eggyel több oldalt kell letölteni az idokep.hu-ról. A térképes állomásokat, a szmog- és a pollenszenzorokat külön Időkép-bejegyzésként add hozzá.",
+        "description": "Az Időkép alkalmazás API-ja legfeljebb 21 napi előrejelzést biztosít.",
         "data": {
           "forecast_days": "Napi előrejelzés"
         }
       },
       "station": {
-        "title": "Térképes állomás beállításai",
-        "description": "Állítsd be, milyen gyakran frissüljenek az állomás adatai. Az időköz minden állomásnál külön állítható.",
-        "data": {
-          "station_update_interval": "Frissítési időköz"
-        }
+        "title": "Állomás beállításai",
+        "description": "Az állomás felhasználója a bejegyzés újrakonfigurálásával módosítható."
       }
     }
   },
@@ -196,23 +190,7 @@
     "forecast_days": {
       "options": {
         "15": "15 nap",
-        "30": "30 nap"
-      }
-    },
-    "station_update_interval": {
-      "options": {
-        "5": "5 perc",
-        "10": "10 perc",
-        "15": "15 perc",
-        "20": "20 perc",
-        "25": "25 perc",
-        "30": "30 perc",
-        "35": "35 perc",
-        "40": "40 perc",
-        "45": "45 perc",
-        "50": "50 perc",
-        "55": "55 perc",
-        "60": "1 óra"
+        "21": "21 nap"
       }
     }
   }

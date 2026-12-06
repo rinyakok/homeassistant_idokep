@@ -4,11 +4,8 @@
       "user": {
         "title": "Add an Időkép data source",
         "menu_options": {
-          "location": "Weather location",
-          "station": "Map station sensors",
-          "smog": "Smog sensors",
-          "pollen": "Pollen sensors",
-          "radar": "Radar image and stream"
+          "location": "Location weather",
+          "station_user": "Weather station"
         }
       },
       "location": {
@@ -21,39 +18,23 @@
           "location": "Settlement name. Accents are optional: \"erd\" works for Érd."
         }
       },
+      "station_user": {
+        "title": "Station owner",
+        "description": "Enter the Időkép user ID that owns the weather station.",
+        "data": {
+          "station_user": "Időkép user ID"
+        }
+      },
       "station": {
-        "title": "Add a map station",
-        "description": "Choose an available station from the dropdown. Each station is added as a separate device.",
+        "title": "Select station",
+        "description": "This is the station the API found for the specified user.",
         "data": {
-          "measurement_point": "Station"
-        },
-        "data_description": {
-          "measurement_point": "The list is populated from the available Időkép map stations."
-        }
-      },
-      "smog": {
-        "title": "Add smog sensors",
-        "description": "Choose a city available on the Időkép smog map. Leave the field empty to cancel.",
-        "data": {
-          "smog_city": "City"
-        },
-        "data_description": {
-          "smog_city": "The selected city's smog stations will be added as sensors."
-        }
-      },
-      "pollen": {
-        "title": "Add pollen sensors",
-        "description": "Choose a city available on the Időkép pollen map. Leave the field empty to cancel.",
-        "data": {
-          "pollen_city": "City"
-        },
-        "data_description": {
-          "pollen_city": "The selected city's pollen levels will be added as sensors."
+          "station_id": "Weather station"
         }
       },
       "reconfigure": {
-        "title": "Change the location",
-        "description": "Entity IDs stay the same, so dashboards and automations keep working.",
+        "title": "Change configuration",
+        "description": "For location entries, entity IDs remain unchanged.",
         "data": {
           "location": "Location"
         },
@@ -64,23 +45,16 @@
     },
     "error": {
       "cannot_connect": "Could not connect to idokep.hu. Try again later.",
-      "location_not_found": "No weather data found on idokep.hu for this location.",
-      "location_fallback": "idokep.hu does not know this place and shows {shown} instead. Check the spelling.",
-      "station_required": "Select a station from the list."
+      "location_not_found": "No weather data found for this location in the Időkép API.",
+      "location_fallback": "The Időkép API does not know this place and returns {shown} instead. Check the spelling.",
+      "invalid_station_user": "Enter an Időkép user ID.",
+      "station_not_found": "No weather station was found for this user.",
+      "invalid_station_response": "The Időkép station API response is invalid.",
+      "invalid_station_selection": "Invalid station selection. Please try again."
     },
     "abort": {
-      "already_configured": "This data source is already added.",
-      "reconfigure_successful": "The location was changed.",
-      "not_supported": "This configuration is managed automatically.",
-      "radar_no_options": "The global radar entry has no options.",
-      "sensor_no_options": "This sensor entry has no configurable options.",
-      "map_unavailable": "Could not load the Időkép map. Try again later.",
-      "no_smog_cities": "No cities with smog measurements were found.",
-      "no_pollen_cities": "No cities with pollen measurements were found.",
-      "city_not_selected": "No city was selected, so no sensor entry was added.",
-      "city_not_available": "The selected city is no longer available on the map.",
-      "no_stations": "No stations were found on the Időkép maps.",
-      "station_not_available": "The selected station is no longer available on the maps."
+      "already_configured": "This location or station is already added.",
+      "reconfigure_successful": "The location was changed."
     }
   },
   "entity": {
@@ -97,6 +71,33 @@
       "short_forecast": {
         "name": "Short forecast"
       },
+      "radar_intensity": {
+        "name": "Radar intensity",
+        "state": {
+          "no_precipitation": "No precipitation",
+          "light": "Light",
+          "moderate": "Moderate",
+          "heavy": "Heavy"
+        }
+      },
+      "radar_intensity_30min": {
+        "name": "Radar intensity in 30 minutes",
+        "state": {
+          "no_precipitation": "No precipitation",
+          "light": "Light",
+          "moderate": "Moderate",
+          "heavy": "Heavy"
+        }
+      },
+      "radar_intensity_60min": {
+        "name": "Radar intensity in 60 minutes",
+        "state": {
+          "no_precipitation": "No precipitation",
+          "light": "Light",
+          "moderate": "Moderate",
+          "heavy": "Heavy"
+        }
+      },
       "sunrise": {
         "name": "Sunrise"
       },
@@ -106,11 +107,44 @@
       "warning_forecast": {
         "name": "Warning forecast"
       },
+      "alert_zivatar": {
+        "name": "Thunderstorm alert"
+      },
+      "alert_szel": {
+        "name": "Wind alert"
+      },
+      "alert_eso": {
+        "name": "Rain alert"
+      },
+      "alert_onoseso": {
+        "name": "Freezing rain alert"
+      },
+      "alert_hofuvas": {
+        "name": "Blowing snow alert"
+      },
+      "alert_ho": {
+        "name": "Snow alert"
+      },
+      "alert_kod": {
+        "name": "Fog alert"
+      },
+      "alert_fagy": {
+        "name": "Frost alert"
+      },
+      "alert_meleg": {
+        "name": "Heat alert"
+      },
+      "alert_other": {
+        "name": "Other alerts"
+      },
       "station_temperature": {
         "name": "Station temperature"
       },
-      "station_precipitation": {
-        "name": "Station precipitation (24 h)"
+      "station_pressure": {
+        "name": "Station air pressure"
+      },
+      "station_wind_direction": {
+        "name": "Station wind direction"
       },
       "station_wind_speed": {
         "name": "Station wind speed"
@@ -118,29 +152,14 @@
       "station_wind_gust": {
         "name": "Station wind gust"
       },
-      "pollen_grass": {
-        "name": "Grass pollen"
+      "station_humidity": {
+        "name": "Station humidity"
       },
-      "pollen_plantain": {
-        "name": "Plantain pollen"
+      "station_rain_intensity": {
+        "name": "Station rain intensity"
       },
-      "pollen_nettle": {
-        "name": "Nettle pollen"
-      },
-      "pollen_hemp": {
-        "name": "Hemp pollen"
-      },
-      "pollen_goosefoot": {
-        "name": "Goosefoot pollen"
-      },
-      "pollen_ragweed": {
-        "name": "Ragweed pollen"
-      },
-      "pollen_mugwort": {
-        "name": "Mugwort pollen"
-      },
-      "pollen_mold": {
-        "name": "Mold spores"
+      "station_daily_rain": {
+        "name": "Station 24-hour rainfall"
       }
     },
     "binary_sensor": {
@@ -149,28 +168,6 @@
       },
       "storm_expected_1h": {
         "name": "Storm in the next hour"
-      },
-      "weather_alert": {
-        "name": "Weather alert"
-      },
-      "alert_yellow": {
-        "name": "Yellow alert"
-      },
-      "alert_orange": {
-        "name": "Orange alert"
-      },
-      "alert_red": {
-        "name": "Red alert"
-      }
-    },
-    "image": {
-      "latest_radar_image": {
-        "name": "Latest radar image"
-      }
-    },
-    "camera": {
-      "radar_image_stream": {
-        "name": "Radar image stream"
       }
     }
   },
@@ -178,17 +175,14 @@
     "step": {
       "init": {
         "title": "Időkép options",
-        "description": "The 30-day forecast needs one more download from idokep.hu per update. Add map stations, smog sensors and pollen sensors as separate Időkép entries.",
+        "description": "The Időkép app API provides up to 21 days of daily forecast.",
         "data": {
           "forecast_days": "Daily forecast"
         }
       },
       "station": {
-        "title": "Map station options",
-        "description": "Set how often this station's measurements are refreshed. This interval is independent for each station.",
-        "data": {
-          "station_update_interval": "Update interval"
-        }
+        "title": "Station options",
+        "description": "Change the station user through the entry's Reconfigure action."
       }
     }
   },
@@ -196,23 +190,7 @@
     "forecast_days": {
       "options": {
         "15": "15 days",
-        "30": "30 days"
-      }
-    },
-    "station_update_interval": {
-      "options": {
-        "5": "5 minutes",
-        "10": "10 minutes",
-        "15": "15 minutes",
-        "20": "20 minutes",
-        "25": "25 minutes",
-        "30": "30 minutes",
-        "35": "35 minutes",
-        "40": "40 minutes",
-        "45": "45 minutes",
-        "50": "50 minutes",
-        "55": "55 minutes",
-        "60": "1 hour"
+        "21": "21 days"
       }
     }
   }

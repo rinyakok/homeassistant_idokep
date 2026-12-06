@@ -5,3 +5,4 @@ __pycache__/
 coverage.xml
 .pytest_cache/
 .ruff_cache/
+.doc/

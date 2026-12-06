@@ -15,7 +15,7 @@
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.1%2B-18BCF2?logo=homeassistant&logoColor=white)](https://www.home-assistant.io)
 [![License: MIT](https://img.shields.io/github/license/rinyakok/homeassistant_idokep)](LICENSE)
 
-🇭🇺 **[Részletes magyar leírás lent ↓](#magyar)** &nbsp;·&nbsp; 🇬🇧 [English summary ↓](#english)
+🇭🇺 **[Részletes magyar leírás lent ↓](#magyar)** &nbsp;·&nbsp; 🇬🇧 [English documentation ↓](#english)
 
 </div>
 
@@ -37,7 +37,7 @@ Időjárási adatok, előrejelzés és időjárási riasztások az [idokep.hu](h
 - ⚠️ [Riasztások](#riasztasok)
 - 📈 [Előrejelzés lekérése](#elorejelzes)
 - ☁️ [Időjárási állapotok](#allapotok)
-- 🖼️ [Vezérlőpult példák](#vezerlopult)
+- 🖼️ [Radar Lovelace-kártya és vezérlőpult példák](#vezerlopult)
 - 🤖 [Automatizálás példák](#automatizalas)
 - 🔄 [Átállás a HA-Idokep integrációról](#atallas)
 - 🚧 [Korlátok](#korlatok)
@@ -52,28 +52,26 @@ Időjárási adatok, előrejelzés és időjárási riasztások az [idokep.hu](h
 
 | Funkció | Mit kapsz |
 |---|---|
-| 🌦️ **Weather entitás** | Aktuális időjárás, 15 napos (választhatóan 30 napos) napi és 36 órás óránkénti előrejelzés: hőmérséklet, szél, csapadék és csapadékesély |
-| 🌡️ **Szenzorok** | Hőmérséklet, időjárási állapot (az idokep.hu magyar szövegével is), rövid szöveges előrejelzés, napkelte, napnyugta, figyelmeztető előrejelzés |
-| 📍 **Időjárás-állomás adatok** | Tetszőleges számú, külön bejegyzésként és eszközként felvett állomás hőmérséklet-, 24 órás csapadék-, szélsebesség- és széllökésadatai |
-| 🌫️ **Szmogszenzorok** | Külön bejegyzésként vehetők fel; a térképen elérhető település kiválasztása után annak mérőállomásai PM10- és PM2.5-szenzorokat adnak |
-| 🌱 **Pollenszenzorok** | Külön bejegyzésként vehetők fel; a térképen elérhető település kiválasztása után annak pollenszintjei szenzorokként jelennek meg |
-| 🌧️ **Radarkép és képsorozat** | Egy globális legfrissebb radarkép és egy kamerastream, amely legfeljebb az elmúlt egy óra képeit játssza le |
-| ⚠️ **Riasztások** | Bármilyen riasztás, valamint sárga, narancs és piros riasztás szenzor, részletekkel |
-| ⛈️ **Zivatar** | Zivatar az aktuális vagy a következő órában |
+| 🌦️ **Weather entitás** | Aktuális időjárás, legfeljebb 21 napos napi és 36 órás óránkénti előrejelzés |
+| 🌡️ **Településszenzorok** | Hőmérséklet, állapot, magyar állapotleírás, rövid előrejelzés, napkelte/napnyugta és figyelmeztető előrejelzés |
+| 🌧️ **Radarintenzitás** | Helyszínhez becsült aktuális radarintenzitás, valamint 30 és 60 perces radar-előrejelzés |
+| 📍 **Időjárás-állomások** | Időkép-felhasználóhoz tartozó állomás nyolc mérési szenzorral |
+| 🌧️ **Radar Lovelace-kártya** | Animált radarkép, előrejelzési képkockák, nagyítás, mozgatás és opcionális helyjelölő |
+| ⚠️ **Riasztások** | Riasztástípusonként szenzor, súlyossággal és részletes attribútumokkal |
 | 🔌 **Kapcsolat** | Jelzi, ha az idokep.hu nem érhető el |
-| 📍 **Több helyszín** | Tetszőleges számú település, mindegyik külön eszközként („Időkép Érd”) |
+| 📍 **Több helyszín** | Tetszőleges számú település, mindegyik külön eszközként |
 | 🗣️ **Két nyelv** | Magyar és angol felület |
 
 <a id="telepites"></a>
 
 ### 📦 Telepítés
 
-#### HACS-szal vagy Homa Assistant Marketplacen (ajánlott)
+#### HACS-szal vagy Home Assistant Marketplacen (ajánlott)
 
 Az integráció benne van a **HACS alapértelmezett listájában**, egyéni tárolót (custom repository) nem kell felvenni.
 
-1. Nyisd meg a **HACS**-t, és keress rá: **Időkép**.
-2. Nyisd meg az **Időkép Weather Component**-et, és válaszd a **Letöltés** gombot.
+1. Nyisd meg a **HACS**-t vagy a Home Assistant **Marketplace**-et, és keress rá: **Időkép**.
+2. Nyisd meg az **Időkép Weather Component**-et, és válaszd a **Letöltés/Telepítés** gombot.
 3. Indítsd újra a Home Assistantet.
 
 > [!IMPORTANT]
@@ -96,8 +94,8 @@ Másold a `custom_components/idokep` mappát a Home Assistant `<config>/custom_c
 
 1. **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása**, majd válaszd az **Időkép**-et.
 2. Válaszd az **Időjárási helyszín** lehetőséget, majd add meg a település nevét úgy, ahogy az idokep.hu-n szerepel. Például **Pécs** (`https://www.idokep.hu/idojaras/Pécs`).
-3. További településekhez ismételd meg. Térképes állomásszenzorokhoz újra add hozzá az Időképet, válaszd a **Térképes állomásszenzorok** lehetőséget, majd válassz egy állomást az elérhetőket felsoroló legördülő listából. Több állomás is felvehető.
-4. Szmog- vagy pollenszenzorokhoz újra add hozzá az Időképet, válaszd a **Szmogszenzorok** vagy **Pollenszenzorok** lehetőséget, majd válassz egy települést a térképen elérhetők közül. Üres választásnál a beállítás megszakad.
+3. További településekhez ismételd meg.
+4. **Időkép-állomás hozzáadásához** add hozzá újra az integrációt, válaszd az **Időjárás-állomás** lehetőséget, majd írd be az állomást birtokló Időkép-felhasználó azonosítóját. Válaszd ki a felhasználóhoz talált állomást. További állomások külön bejegyzésként adhatók hozzá.
 
 > [!TIP]
 > Az ékezet elhagyható: az `erd` is Érdet jelenti. Az integráció az idokep.hu írásmódját menti el.
@@ -105,11 +103,9 @@ Másold a `custom_components/idokep` mappát a Home Assistant `<config>/custom_c
 > [!WARNING]
 > Ha az idokep.hu nem ismeri a nevet, **Budapestet mutatja helyette**. Ilyenkor a beállítás hibát jelez („Ezt a települést az idokep.hu nem ismeri, helyette ezt mutatja: Budapest”), így nem kapsz véletlenül budapesti adatokat.
 
-- 🔧 **Beállítások (fogaskerék):** a napi előrejelzés lehet 15 napos (alapértelmezett) vagy 30 napos.
-- Minden állomásbejegyzésnél külön állítható a frissítési időköz 5 perc és 1 óra között, 5 perces lépésekben (alapértelmezés: 20 perc).
-- Ha korábban a helyszín beállításainál térképes állomásszenzorokat használtál, az állomást külön bejegyzésként újra fel kell venni; a régi helyszínszintű szenzorok már nem jönnek létre.
+- 🔧 **Beállítások (fogaskerék):** a napi előrejelzés lehet 15 napos (alapértelmezett) vagy 21 napos.
 - ✏️ **Helyszín módosítása:** az integráció bejegyzésénél válaszd az **Újrakonfigurálás** pontot. Az entitásazonosítók nem változnak, így a vezérlőpultok és az automatizálások tovább működnek.
-- 🌧️ Az első helyszín hozzáadásakor automatikusan létrejön egy külön **Időkép radar** bejegyzés a legfrissebb kép és a képsorozat entitásával. A képtörténet újraindítás után fokozatosan, legfeljebb egy óra alatt telik fel.
+- 🌧️ A radaradatokat az integráció a településbejegyzés mellett automatikusan lekéri; nincs külön radar-bejegyzés vagy radar-kép entitás. A Lovelace-kártyához lásd a [Radar Lovelace-kártya](#radar-kartya) útmutatót.
 
 <a id="entitasok"></a>
 
@@ -119,31 +115,26 @@ Egy „Érd” nevű helyszínnél, angol nyelvű Home Assistantben:
 
 | Entitás | Leírás |
 |---|---|
-| 🖼️ `image.idokep_radar_latest_radar_image` | A legfrissebb Időkép-radarkép, minden helyszínnel közös |
-| 🎞️ `camera.idokep_radar_radar_image_stream` | Az előző órában letöltött radarképeket ciklikusan megjelenítő kamera; újraindítás után fokozatosan telik fel a képtörténet |
 | 🌦️ `weather.idokep_erd` | Aktuális időjárás, napi és óránkénti előrejelzés |
 | 🌡️ `sensor.idokep_erd_temperature` | Aktuális hőmérséklet (°C) |
 | ☁️ `sensor.idokep_erd_condition` | Aktuális állapot Home Assistant formában (pl. `rainy`, `partlycloudy`) |
 | 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Aktuális állapot úgy, ahogy az idokep.hu írja (pl. „Erősen felhős”) |
-| 📝 `sensor.idokep_erd_short_forecast` | Rövid szöveges előrejelzés (pl. „Kettősfronti hatás várható”) |
+| 📝 `sensor.idokep_erd_short_forecast` | Rövid előrejelzés az API `today.title` mezőjéből |
+| 🌧️ `sensor.idokep_erd_radar_intensity` | Becsült aktuális radarintenzitás: nincs csapadék, gyenge, közepes vagy erős |
+| 🌧️ `sensor.idokep_erd_radar_intensity_in_30_minutes` / `_in_60_minutes` | Becsült radarintenzitás 30, illetve 60 perc múlva |
 | 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Mai napkelte és napnyugta |
 | 📅 `sensor.idokep_erd_warning_forecast` | A mai figyelmeztetés (pl. „Szeles nap”); az összes nap a `days` attribútumban |
-| 📍 `sensor.idokep_erd_station_temperature` | A külön felvett Érd állomás hőmérséklete (°C) |
-| 🌧️ `sensor.idokep_erd_station_precipitation_24_h` | Az állomás 24 órás csapadéka (mm) |
-| 💨 `sensor.idokep_erd_station_wind_speed` / `_wind_gust` | Az állomás szélsebessége és széllökése (km/h); az irány és mérési idő attribútum |
-| 🌫️ Szmogbejegyzés szenzorai | A kiválasztott település állomásainak PM10- és PM2.5-órás átlaga (µg/m³); az állomás, forrás és mérési idő attribútum |
-| 🌱 Pollenbejegyzés szenzorai | A kiválasztott település pollentípusonkénti szöveges értéke (pl. `nincs`, `alacsony`, `közepes`, `magas`) |
-| ⚠️ `binary_sensor.idokep_erd_weather_alert` | Bekapcsol, ha az idokep.hu bármilyen színes riasztást mutat |
-| 🟡 🟠 🔴 `binary_sensor.idokep_erd_yellow_alert` / `_orange_alert` / `_red_alert` | Bekapcsol, ha van ilyen szintű riasztás |
+| ⚠️ `sensor.idokep_erd_thunderstorm_alert` stb. | Típusonkénti riasztásszenzor, állapota `none`, `yellow`, `orange` vagy `red` |
+| ⚠️ `sensor.idokep_erd_other_alerts` | Ismeretlen riasztástípusok legmagasabb szintje és részletei |
 | ⛈️ `binary_sensor.idokep_erd_storm_in_the_next_hour` | Bekapcsol, ha az aktuális vagy a következő órára zivatart jeleznek |
-| 🔌 `binary_sensor.idokep_erd_connection` | Kikapcsol, ha az idokep.hu nem érhető el (diagnosztikai) |
+| 🔌 `binary_sensor.idokep_erd_connection` | Kikapcsol, ha az Időkép adatai nem frissülnek (diagnosztikai) |
+
+Az időjárás-állomás külön eszköz, amely nyolc szenzort tartalmaz: hőmérséklet (°C), légnyomás (hPa), szélirány (°), szélerő és széllökés (m/s), páratartalom (%), csapadékintenzitás (mm/h) és 24 órás csapadék (mm). A mérési idő és az állomás adatai attribútumként érhetők el. Nem minden állomás szolgáltat minden mérési értéket.
 
 > [!NOTE]
 > Az entitásazonosítók a Home Assistant nyelvét követik az entitás létrehozásakor. Magyar nyelvnél például `sensor.idokep_erd_napkelte` lesz. A pontos azonosítót az entitás beállításainál látod.
 
-A **weather entitás** további attribútumai: `short_forecast` (rövid előrejelzés), `precipitation` és `precipitation_probability` (a következő óra csapadéka mm-ben és csapadékesélye %-ban). Az állomásszenzorok a kiválasztott térképpont mérési idejét, nevét, azonosítóját és adatforrását is megadják. Nem minden állomás szolgáltat minden mérési típust; ilyenkor az adott szenzor értéke ismeretlen.
-
-A pollenadatok az Időkép térképén hetente frissülnek, február 1. és október 31. között; az integráció a kategóriák szöveges szintjét olvassa ki.
+A **weather entitás** további attribútumai: `short_forecast` (az API `today.title` mezője), `precipitation` és `precipitation_probability` (a következő órára jelzett mennyiség mm-ben és csapadékesély %-ban). A radarintenzitás-szenzorok képpontszínből becsült kategóriát adnak, nem hitelesített mm/h értéket; a 30 és 60 perces szenzor ismeretlen, ha nincs hozzá megfelelő előrejelzési képkocka. A radarintenzitás-szenzorok csak akkor jönnek létre, ha a település koordinátái elérhetők; régebbi bejegyzés újrakonfigurálásával tölthetők le.
 
 <a id="riasztasok"></a>
 
@@ -151,19 +142,9 @@ A pollenadatok az Időkép térképén hetente frissülnek, február 1. és okt�
 
 Az idokep.hu kétféle figyelmeztetést mutat:
 
-#### 🟡 🟠 🔴 Színes riasztások
+#### 🟡 🟠 🔴 Típusonkénti riasztásszenzorok
 
-Például „Sárga riasztás szélre”. Ezeket a `weather_alert` és a szintenkénti szenzorok jelzik.
-
-| Attribútum (`weather_alert`) | Jelentés |
-|---|---|
-| `alert_count` | A riasztások száma |
-| `yellow_alerts`, `orange_alerts`, `red_alerts` | Szintenkénti darabszám |
-| `alerts` | Lista, elemenként `level` (szint), `type` (típus), `description` (az idokep.hu szövege) és `icon_url` |
-
-A szintenkénti szenzorok attribútumai: `alert_count` és `alerts`.
-
-A `type` értékei: 💨 `wind` (szél), 🌪️ `storm` (vihar), ⛈️ `thunderstorm` (zivatar), 🌧️ `rain` (eső), ❄️ `snow` (hó), 🧊 `freezing_rain` (ónos eső), 🌫️ `fog` (köd), 🔥 `heat` (hőség), 🥶 `cold` (hideg), ❄️ `frost` (fagy), egyéb esetben `general`.
+Minden ismert riasztástípus külön szenzort kap (zivatar, szél, eső, ónos eső, hófúvás, hó, köd, fagy és meleg). Az állapot a legsúlyosabb szint: `none`, `yellow`, `orange` vagy `red`. Az attribútumok: `type`, `description`, `level`, `now_level`, `today_level` és `periods`. Az `other_alerts` szenzor az ismeretlen, aktív típusokat foglalja össze; az `alerts` attribútum részletezi őket.
 
 #### 📅 Figyelmeztető előrejelzés
 
@@ -186,7 +167,7 @@ response_variable: elorejelzes
 
 | Előrejelzés | Mezők |
 |---|---|
-| 📅 Napi | `datetime`, `condition`, `temperature` (max), `templow` (min), `precipitation` (mm) |
+| 📅 Napi | `datetime`, `condition`, `temperature` (max), `templow` (min) |
 | 🕐 Óránkénti | `datetime`, `condition`, `temperature`, `wind_speed` (km/h), `wind_bearing` (fok), `precipitation` (mm), `precipitation_probability` (%) |
 
 <a id="allapotok"></a>
@@ -217,6 +198,25 @@ Az idokep.hu magyar leírásait az integráció Home Assistant állapotokra ford
 <a id="vezerlopult"></a>
 
 ### 🖼️ Vezérlőpult példák
+
+<a id="radar-kartya"></a>
+
+#### 🌧️ Az Időkép radar Lovelace-kártya felvétele
+
+1. Először adj hozzá legalább egy Időkép-települést az integrációhoz; a radaradatok ehhez a bejegyzéshez kapcsolódnak.
+2. Nyisd meg: **Beállítások → Irányítópultok → Erőforrások → Erőforrás hozzáadása**.
+3. URL: `/idokep/idokep-radar-card.js`; típus: **JavaScript-modul**. Mentsd el, majd frissítsd a böngészőt.
+4. Az irányítópulton válaszd a **Kártya hozzáadása → Manuális** lehetőséget, és add meg:
+
+```yaml
+type: custom:idokep-radar
+entity: weather.idokep_erd
+view: default
+```
+
+Az `entity` opcionális; a megadott időjárás-entitás koordinátái alapján jelenik meg a helyjelölő. A `view` lehet `default` (színes alaptérkép) vagy `idokep` (Időkép-stílusú térkép). A kártya automatikusan elindítja a mérések animációját, a gombokkal szüneteltethető, és átválthatsz az előrejelzés képkockáira. Az egérgörgővel a kurzor alatti pontra nagyíthatsz; a `+`/`−` gombok a térkép közepére nagyítanak. Nagyítás után húzással mozgatható a térkép.
+
+Az index ötpercenként frissül. A kártya Időkép-, HungaroMet- és EUMETNET OPERA-radaradatokat, valamint OpenStreetMap-alaptérképet használ; a kártya feltünteti a forrásokat és a licenceket.
 
 <details>
 <summary><b>🌦️ Időjárás kártya</b> – napi előrejelzéssel</summary>
@@ -252,20 +252,16 @@ entities:
 </details>
 
 <details>
-<summary><b>⚠️ Riasztás kártya</b> – csak riasztáskor látszik</summary>
+<summary><b>⚠️ Riasztások</b> – típusonkénti állapotok</summary>
 
 ```yaml
-type: conditional
-conditions:
-  - condition: state
-    entity: binary_sensor.idokep_erd_weather_alert
-    state: "on"
-card:
-  type: markdown
-  content: >
-    {% for a in state_attr('binary_sensor.idokep_erd_weather_alert', 'alerts') %}
-    **{{ a.description }}**
-    {% endfor %}
+type: entities
+title: Időkép-riasztások
+entities:
+  - sensor.idokep_erd_thunderstorm_alert
+  - sensor.idokep_erd_wind_alert
+  - sensor.idokep_erd_rain_alert
+  - sensor.idokep_erd_other_alerts
 ```
 
 </details>
@@ -275,22 +271,21 @@ card:
 ### 🤖 Automatizálás példák
 
 <details>
-<summary><b>🟠 🔴 Értesítés narancs vagy piros riasztásnál</b></summary>
+<summary><b>🟠 🔴 Értesítés narancs vagy piros szélriasztásnál</b></summary>
 
 ```yaml
 alias: Időjárási riasztás
 triggers:
   - trigger: state
-    entity_id:
-      - binary_sensor.idokep_erd_orange_alert
-      - binary_sensor.idokep_erd_red_alert
-    to: "on"
+    entity_id: sensor.idokep_erd_wind_alert
+    to: "orange"
+  - trigger: state
+    entity_id: sensor.idokep_erd_wind_alert
+    to: "red"
 actions:
   - action: notify.notify
     data:
-      message: >
-        {{ state_attr(trigger.entity_id, 'alerts')
-           | map(attribute='description') | join(', ') }}
+      message: "{{ trigger.to_state.attributes.description }}"
 ```
 
 </details>
@@ -313,10 +308,10 @@ actions:
 </details>
 
 <details>
-<summary><b>🌧️ Este 8-kor: lesz-e holnap eső?</b></summary>
+<summary><b>🌧️ Következő óra csapadék-előrejelzése</b></summary>
 
 ```yaml
-alias: Holnapi eső
+alias: Következő óra csapadéka
 triggers:
   - trigger: time
     at: "20:00:00"
@@ -325,15 +320,15 @@ actions:
     target:
       entity_id: weather.idokep_erd
     data:
-      type: daily
+      type: hourly
     response_variable: elorejelzes
   - variables:
-      holnap: "{{ elorejelzes['weather.idokep_erd'].forecast[1] }}"
-  - condition: template
-    value_template: "{{ holnap.precipitation | float(0) > 0 }}"
+      kovetkezo_ora: "{{ elorejelzes['weather.idokep_erd'].forecast[0] }}"
   - action: notify.notify
     data:
-      message: "Holnap {{ holnap.precipitation }} mm eső várható."
+      message: >
+        A következő órára {{ kovetkezo_ora.precipitation }} mm csapadék és
+        {{ kovetkezo_ora.precipitation_probability }}% esély várható.
 ```
 
 </details>
@@ -341,8 +336,6 @@ actions:
 <a id="atallas"></a>
 
 ### 🔄 Átállás a HA-Idokep integrációról
-
-A [FabianGabor/HA-Idokep](https://github.com/FabianGabor/HA-Idokep) és ez az integráció ugyanazt az `idokep` azonosítót használja, ezért egyszerre csak az egyik lehet telepítve. Az átállás attól függ, melyik Home Assistant verziót használod.
 
 #### Home Assistant 2026.11 vagy újabb (Marketplace)
 
@@ -372,10 +365,10 @@ A `weather` entitás azonosítója általában eleve egyezik, azt nem kell átne
 
 - a weather entitás, a hőmérséklet és az állapot (angolul és magyarul),
 - a rövid előrejelzés, a napkelte és a napnyugta,
-- a zivatar és a kapcsolat szenzor,
-- a riasztás szenzorok (`weather_alert`, `alert_yellow`, `alert_orange`, `alert_red`), ugyanazokkal az attribútumokkal.
+- a zivatar- és kapcsolat-bináris szenzor,
+- a riasztásszenzorok; a korábbi összesítő/szintenkénti riasztás-bináris szenzorokat az új típusonkénti szenzorok váltják fel.
 
-🆕 Új entitásként jelenik meg a figyelmeztető előrejelzés (`warning_forecast`).
+🆕 Új entitásként jelenik meg a figyelmeztető előrejelzés (`warning_forecast`), továbbá a radarintenzitás és a 30/60 perces radar-előrejelzés, ha elérhetők a helyszín koordinátái.
 
 Ha valami mégsem jelenik meg, nézd meg a **Beállítások → Rendszer → Naplók** oldalt, és [jelezd a hibát](https://github.com/rinyakok/homeassistant_idokep/issues).
 
@@ -383,12 +376,12 @@ Ha valami mégsem jelenik meg, nézd meg a **Beállítások → Rendszer → Nap
 
 ### 🚧 Korlátok
 
-- 🌐 **Nincs hivatalos API.** Az integráció az idokep.hu weboldalát olvassa. Ha az oldal szerkezete megváltozik, egyes adatok hiányozhatnak; a többi tovább frissül, és a naplóba kerül egy bejegyzés.
-- ⏱️ **Frissítés 20 percenként**, településenként két oldal (30 napos előrejelzésnél három). A zivatar szenzor is ilyenkor frissül.
+- 🌐 **Az időjárási adatok:** ez egy nem hivatalos, az Időkép által nem támogatott integráció. Az elérhetőség és az adatok pontossága nem garantált.
+- ⏱️ **A településadatok 20 percenként frissülnek**, két API-kéréssel. Az állomásmérések 10 percenként, a radarindex 5 percenként frissül.
 - 🇭🇺 **Csak magyarországi települések**, és csak azok, amelyeket az idokep.hu ismer.
-- 💧 **Páratartalom, légnyomás és aktuális szél nincs:** ezek az idokep.hu előrejelzés oldalain nem szerepelnek. Óránkénti szélsebesség és -irány az előrejelzésben van.
-- 💨 **A szélsebesség becslés:** az idokep.hu szélerősség-kategóriát mutat (pl. „mérsékelt”), ezt az integráció a kategória közepére (km/h) fordítja.
-- ⚠️ **Színes riasztások:** ezeket a riasztási sáv és az óránkénti előrejelzés ikonjai alapján olvassa az integráció. Ha egy riasztás csak a radar oldalon látszik, itt nem jelenik meg.
+- 💧 **Napi csapadékmennyiség nincs az API-ban.** Az órás előrejelzés csapadékmennyiséget és csapadékesélyt ad.
+- 🌧️ **A radarintenzitás becslés:** a radarkép képpontszínéből számított kategória, nem hitelesített mm/h mérés.
+- 🏠 **Az állomások adatköre eltérő lehet.** Nem minden állomás küld minden mérési típust.
 
 <a id="gyik"></a>
 
@@ -409,23 +402,16 @@ Az idokep.hu olyan leírást adott, ami még nincs a fordítási listában. A na
 </details>
 
 <details>
-<summary><b>Használható egyszerre a HA-Idokep-pel?</b></summary>
-
-Nem, mert mindkettő ugyanazt az `idokep` azonosítót használja. Lásd: [Átállás a HA-Idokep integrációról](#atallas).
-
-</details>
-
-<details>
 <summary><b>Hol van a napi előrejelzés a weather entitás attribútumai között?</b></summary>
 
-A Home Assistant 2024 óta nem tárolja attribútumként. A `weather.get_forecasts` művelettel kérhető le, lásd: [Előrejelzés lekérése](#elorejelzes).
+A Home Assistant nem tárolja attribútumként. A `weather.get_forecasts` művelettel kérhető le, lásd: [Előrejelzés lekérése](#elorejelzes). Napi csapadékmennyiséget az Időkép API nem ad.
 
 </details>
 
 <details>
 <summary><b>Miért nem frissül gyakrabban?</b></summary>
 
-Az integráció kíméli az idokep.hu-t: 20 percenként, egyértelmű azonosítóval (User-Agent) kér adatot.
+Az integráció kíméli az Időképet: a településadatokat 20 percenként, az állomásméréseket 10 percenként kéri le. A radarkép-index 5 percenként frissül.
 
 </details>
 
@@ -451,91 +437,366 @@ Az adatok forrása: [idokep.hu](https://www.idokep.hu) &nbsp;·&nbsp; Data provi
 
 <a id="english"></a>
 
-## 🇬🇧 English summary
+## 🇬🇧 English documentation
+
+<details>
+<summary><b>📑 Contents</b></summary>
+
+- ✨ [Features](#english-features)
+- 📦 [Installation](#english-installation)
+- ⚙️ [Setup](#english-setup)
+- 🧩 [Entities](#english-entities)
+- ⚠️ [Alerts](#english-alerts)
+- 📈 [Getting the forecast](#english-forecast)
+- ☁️ [Weather conditions](#english-conditions)
+- 🌧️ [Radar Lovelace card](#english-radar-card)
+- 🤖 [Automation examples](#english-automations)
+- 🔄 [Migration](#english-migration)
+- 🚧 [Limits](#english-limits)
+- ❓ [Frequently asked questions](#english-faq)
+- 🐞 [Reporting issues](#english-issues)
+
+</details>
+
+<a id="english-features"></a>
 
 ### ✨ Features
 
 | Feature | What you get |
 |---|---|
-| 🌦️ **Weather entity** | Current weather, 15-day (optionally 30-day) daily and 36-hour hourly forecast: temperature, wind, precipitation and precipitation chance |
-| 🌡️ **Sensors** | Temperature, condition (also as the Hungarian text), short text forecast, sunrise, sunset, warning forecast |
-| 📍 **Weather station data** | Add any number of stations as separate entries/devices; each has temperature, 24-hour precipitation, wind speed and gust sensors |
-| 🌫️ **Smog sensors** | Add a separate entry and select an available city; its PM10 and PM2.5 station readings appear as sensors |
-| 🌱 **Pollen sensors** | Add a separate entry and select an available city; qualitative pollen levels appear as sensors |
-| 🌧️ **Radar image and stream** | Add one separate global entry for the latest radar image and a camera stream cycling through images retained for up to one hour |
-| ⚠️ **Weather alerts** | Any alert, plus yellow, orange and red alert sensors with details |
+| 🌦️ **Weather entity** | Current conditions, up to 21 daily forecasts and a 36-hour hourly forecast |
+| 🌡️ **Location sensors** | Temperature, condition (including the Hungarian description), short forecast, sunrise/sunset and warning forecast |
+| 🌧️ **Radar intensity** | Estimated current intensity at the location and radar estimates for 30 and 60 minutes ahead |
+| 📍 **Weather stations** | Eight measurements for each station added as a separate entry |
+| 🌧️ **Radar Lovelace card** | Animated radar observations and forecast, zoom, pan and an optional location marker |
+| ⚠️ **Weather alerts** | One severity sensor per alert type, with details in attributes |
 | ⛈️ **Storm warning** | Thunderstorm forecast for the current or next hour |
-| 📍 **Many places** | Any number of places, one device per place |
-| 🗣️ **Two languages** | English and Hungarian user interface |
+| 🔌 **Connection status** | Indicates when Időkép data is not updating |
+| 📍 **Multiple locations** | Any number of places, each as a separate device |
+| 🗣️ **Languages** | Hungarian and English translations |
 
-### 📦 Installation (HACS)
+<a id="english-installation"></a>
 
-This integration is in the **HACS default list**, no custom repository needed.
+### 📦 Installation
 
-1. Open **HACS**, search for **Időkép** and open **Időkép Weather Component**.
-2. Select **Download**, then restart Home Assistant.
+The integration is available in the **HACS default list** and Home Assistant **Marketplace**. No custom repository is needed.
 
-![HACS](https://github.com/user-attachments/assets/3d409403-e481-4b48-a9b8-7c2794d578a1)
+1. Find **Időkép Weather Component** in HACS or Marketplace.
+2. Download/install it and restart Home Assistant.
 
-Requires Home Assistant **2024.1** or newer. HACS cannot select a release based on the HA version, so choose the matching release manually:
+For Home Assistant 2024, select release tag `v3.0.0-ha2024`; for Home Assistant 2026, use `v3.0.0`. HACS does not automatically select a release for your HA version. For manual installation, copy `custom_components/idokep` into `<config>/custom_components` and restart.
 
-| Home Assistant | HACS release tag |
-| --- | --- |
-| 2024 | `v3.0.0-ha2024` |
-| 2026 | `v3.0.0` |
+For a pre-release, append `-rc` or `-dev`, optionally followed by a number (for example, `v3.0.0-ha2024-rc.1`), mark the GitHub release as a pre-release, and enable beta versions in HACS.
 
-For pre-releases, append `-rc`, or `-dev`, optionally followed by a number (e.g. `v3<img width="1286" height="527" alt="Képernyőkép 2026-11-21 220200" src="https://github.com/user-attachments/assets/8bebc02d-8df5-457f-b8ad-cfc718d80d41" />
-.0.0-ha2024-rc.1`), and mark the GitHub release as a pre-release. HACS beta versions must be enabled to install it. Manual installation: copy `custom_components/idokep` to `<config>/custom_components` and restart.
+<a id="english-setup"></a>
 
 ### ⚙️ Setup
 
-1. **Settings → Devices & services → Add integration → Időkép**.
-2. Choose **Weather location** and type the place name as written on idokep.hu, e.g. **Pécs**. Accents are optional: `erd` is saved as `Érd`.
-3. To add map measurements, add Időkép again, choose **Map station sensors**, and select an available station from the dropdown. Repeat to add more stations.
-4. To add smog or pollen readings, add Időkép again, choose **Smog sensors** or **Pollen sensors**, then select a city from the map's available cities. Leaving the city empty cancels the setup.
+1. Go to **Settings → Devices & services → Add integration → Időkép**.
+2. Choose **Location weather**, then enter the place name as shown on idokep.hu, e.g. **Pécs**. Accents are optional: `erd` resolves to `Érd`.
+3. To add a weather station, add Időkép again, choose **Weather station**, enter the Időkép user ID that owns the station, then select the station found for that user. Add further stations as separate entries.
 
-- 🔧 **Options** (gear icon): daily forecast of 15 days (default) or 30 days.
-- Each station entry has its own update interval, configurable from 5 minutes to 1 hour in 5-minute steps (default: 20 minutes).
-- Existing location entries that used map station sensors need the station added again as a separate entry; the old location-level station sensors are no longer created.
-- ✏️ **Reconfigure** changes the place; entity IDs stay the same.
-- 🌧️ Add **Időkép radar** separately from the integration menu (**Radar image and stream**). Only one global radar entry can be added; it provides the latest-image entity and camera stream. The image history fills gradually after startup.
+If Időkép does not recognize a place name, it may return Budapest instead. The integration detects this and reports a configuration error rather than silently setting up Budapest. Older entries with an unrecognized place name show a warning in the log; use **Reconfigure** to correct the name.
+
+The daily forecast defaults to 15 days; use the location entry's **Options** to choose 21 days. **Reconfigure** changes a location while preserving entity IDs. Radar data is fetched automatically when a location is configured; there is no separate radar config entry. The radar sensors are created when usable location coordinates are available.
+
+<a id="english-entities"></a>
 
 ### 🧩 Entities (for a place called Érd)
 
 | Entity | Description |
 |---|---|
-| 🖼️ `image.idokep_radar_latest_radar_image` | Latest static Időkép radar image, shared by all places |
-| 🎞️ `camera.idokep_radar_radar_image_stream` | Cycles through radar images downloaded in the previous hour; history fills for up to an hour after startup |
-| 🌦️ `weather.idokep_erd` | Current weather; daily and hourly forecast via `weather.get_forecasts` |
+| 🌦️ `weather.idokep_erd` | Current weather; daily and hourly forecasts via `weather.get_forecasts` |
 | 🌡️ `sensor.idokep_erd_temperature` | Temperature (°C) |
-| ☁️ `sensor.idokep_erd_condition` | Condition, e.g. `rainy` |
-| 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Condition as written on idokep.hu, e.g. "Erősen felhős" |
-| 📝 `sensor.idokep_erd_short_forecast` | Short text forecast, e.g. "Kettősfronti hatás várható" |
-| 🌅 `sensor.idokep_erd_sunrise` / 🌇 `_sunset` | Today's sunrise and sunset |
-| 📅 `sensor.idokep_erd_warning_forecast` | Today's warning note, e.g. "Szeles nap"; all days in the `days` attribute |
-| 📍 `sensor.idokep_erd_station_temperature` | Temperature (°C) from the separately added Érd station device |
-| 🌧️ `sensor.idokep_erd_station_precipitation_24_h` | Station 24-hour precipitation (mm) |
-| 💨 `sensor.idokep_erd_station_wind_speed` / `_wind_gust` | Station wind speed and gust (km/h); direction and measurement time are attributes |
-| 🌫️ Smog-entry sensors | PM10 and PM2.5 hourly averages for stations in the selected city (µg/m³); station, source and measurement time are attributes |
-| 🌱 Pollen-entry sensors | Qualitative level (`nincs`, `alacsony`, `közepes`, etc.) for each pollen type in the selected city |
-| ⚠️ `binary_sensor.idokep_erd_weather_alert` | Any weather alert; details in the attributes |
-| 🟡 🟠 🔴 `binary_sensor.idokep_erd_yellow_alert` / `_orange_alert` / `_red_alert` | Alert of that level |
+| ☁️ `sensor.idokep_erd_condition` | Home Assistant condition, e.g. `rainy` |
+| 🇭🇺 `sensor.idokep_erd_condition_hungarian` | Hungarian condition text from Időkép |
+| 📝 `sensor.idokep_erd_short_forecast` | Short forecast title from the API's `today.title` |
+| 🌧️ `sensor.idokep_erd_radar_intensity` | Estimated current radar intensity: no precipitation, light, moderate or heavy |
+| 🌧️ `sensor.idokep_erd_radar_intensity_in_30_minutes` / `_in_60_minutes` | Estimated radar intensity 30 or 60 minutes ahead |
+| 🌅 `sensor.idokep_erd_sunrise` / `_sunset` | Today's sunrise and sunset |
+| 📅 `sensor.idokep_erd_warning_forecast` | Today's warning; all available days in the `days` attribute |
+| ⚠️ `sensor.idokep_erd_thunderstorm_alert` and other per-type alert sensors | Severity: `none`, `yellow`, `orange` or `red` |
+| ⚠️ `sensor.idokep_erd_other_alerts` | Highest severity and details for active, unrecognized alert types |
 | ⛈️ `binary_sensor.idokep_erd_storm_in_the_next_hour` | Thunderstorm in the current or next hour |
-| 🔌 `binary_sensor.idokep_erd_connection` | Diagnostic: off when idokep.hu can't be reached |
+| 🔌 `binary_sensor.idokep_erd_connection` | Diagnostic: off when Időkép data updates fail |
 
-Entity IDs follow the Home Assistant language at the time the entity is created. The examples are for English.
+An added station is a separate device with eight sensors: temperature (°C), pressure (hPa), wind direction (°), wind speed and gust (m/s), humidity (%), rain intensity (mm/h) and daily rainfall (mm). The station timestamp and identity are available as attributes. Some stations may not provide every measurement.
+
+Entity IDs follow the Home Assistant language selected when entities are created. Use the actual IDs shown in **Settings → Devices & services → Entities** if your language differs.
+
+Radar intensity categories are estimated from radar image pixel colors, not calibrated mm/h values. The 30- and 60-minute sensors are unknown when the feed has no matching forecast frame. Radar sensors are created only when the configured location has usable coordinates; reconfigure older location entries once to fetch them.
+
+<a id="english-alerts"></a>
+
+### ⚠️ Alerts
+
+Each known alert type has its own sensor: thunderstorm, wind, rain, freezing rain, blowing snow, snow, fog, frost and heat. The sensor state is the highest severity: `none`, `yellow`, `orange` or `red`. Attributes include `type`, `description`, `level`, `now_level`, `today_level` and `periods`. The `other_alerts` sensor summarizes active, unrecognized alert types and lists them in its `alerts` attribute.
+
+The separate `warning_forecast` sensor reports today's text warning, if any; its `days` attribute contains the available dates, descriptions and icon URLs.
+
+<a id="english-forecast"></a>
+
+### 📈 Getting the forecast
+
+Home Assistant exposes forecasts through the `weather.get_forecasts` action, not as weather entity attributes:
+
+```yaml
+action: weather.get_forecasts
+target:
+  entity_id: weather.idokep_erd
+data:
+  type: hourly  # or daily
+response_variable: forecast_data
+```
+
+Daily records include date, condition and high/low temperature; daily precipitation is not provided. Hourly records include time, condition, temperature, wind speed (km/h) and direction (degrees), precipitation (mm) and precipitation probability (%).
+
+<a id="english-conditions"></a>
+
+### ☁️ Weather conditions
+
+Időkép's Hungarian condition descriptions are mapped to Home Assistant states:
+
+| Home Assistant | Időkép descriptions |
+|---|---|
+| `sunny` (`clear-night` at night) | sunny, clear |
+| `partlycloudy` | slightly or partly cloudy |
+| `cloudy` | mostly cloudy, overcast |
+| `rainy` | light rain, rain, showers, drizzle, rain with strong wind |
+| `pouring` | heavy rain |
+| `lightning-rainy` | thunderstorm |
+| `lightning` | lightning, dry thunderstorm |
+| `hail` | hail |
+| `fog` | fog, mist, drizzle with fog |
+| `snowy` | snowfall, heavy snowfall, flurries, snow showers, blowing snow |
+| `snowy-rainy` | sleet, freezing rain |
+| `windy` | windy |
+| `exceptional` | dust storm |
+
+An unrecognized description produces an unknown state and a warning in the log. Please report missing mappings in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
+
+<a id="english-radar-card"></a>
+
+### 🌧️ Adding the radar Lovelace card
+
+1. Configure at least one Időkép location first; its config entry starts the shared radar feed.
+2. Go to **Settings → Dashboards → Resources → Add Resource**.
+3. Set the URL to `/idokep/idokep-radar-card.js`, choose **JavaScript Module**, save, then refresh the browser.
+4. Add a **Manual** card to a dashboard:
+
+```yaml
+type: custom:idokep-radar
+entity: weather.idokep_erd
+view: default
+```
+
+`entity` is optional and supplies the weather entity coordinates for the location marker. `view` can be `default` (colored basemap) or `idokep` (Időkép-style map). The card autoplays radar observations, lets you pause/play and switch to forecast frames, zooms toward the mouse pointer with the wheel, and supports dragging to pan when zoomed in. The `+`/`−` buttons zoom toward the map center.
+
+The shared radar index refreshes every five minutes. The card displays Időkép, HungaroMet and EUMETNET OPERA radar data over OpenStreetMap; provider, basemap and license attributions are shown on the card.
+
+#### Dashboard card examples
+
+<details>
+<summary><b>🌦️ Weather forecast card</b> – with daily forecast</summary>
+
+```yaml
+type: weather-forecast
+entity: weather.idokep_erd
+forecast_type: daily
+show_forecast: true
+```
+
+</details>
+
+<details>
+<summary><b>📋 Details card</b> – forecast, warning and sunrise/sunset</summary>
+
+```yaml
+type: entities
+title: Időkép Érd
+entities:
+  - entity: sensor.idokep_erd_short_forecast
+    name: Forecast
+  - entity: sensor.idokep_erd_condition_hungarian
+    name: Current conditions
+  - entity: sensor.idokep_erd_warning_forecast
+    name: Warning
+  - entity: sensor.idokep_erd_sunrise
+    format: time
+  - entity: sensor.idokep_erd_sunset
+    format: time
+```
+
+</details>
+
+<details>
+<summary><b>⚠️ Alerts</b> – per-type severity</summary>
+
+```yaml
+type: entities
+title: Időkép alerts
+entities:
+  - sensor.idokep_erd_thunderstorm_alert
+  - sensor.idokep_erd_wind_alert
+  - sensor.idokep_erd_rain_alert
+  - sensor.idokep_erd_other_alerts
+```
+
+</details>
+
+<a id="english-automations"></a>
+
+### 🤖 Automation examples
+
+<details>
+<summary><b>🟠 🔴 Notify on orange or red wind alert</b></summary>
+
+```yaml
+alias: Weather alert
+triggers:
+  - trigger: state
+    entity_id: sensor.idokep_erd_wind_alert
+    to: "orange"
+  - trigger: state
+    entity_id: sensor.idokep_erd_wind_alert
+    to: "red"
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ trigger.to_state.attributes.description }}"
+```
+
+</details>
+
+<details>
+<summary><b>⛈️ Thunderstorm approaching</b></summary>
+
+```yaml
+alias: Thunderstorm approaching
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.idokep_erd_storm_in_the_next_hour
+    to: "on"
+actions:
+  - action: notify.notify
+    data:
+      message: A thunderstorm is expected in Érd within the next hour.
+```
+
+</details>
+
+<details>
+<summary><b>🌧️ Precipitation forecast for the next hour</b></summary>
+
+```yaml
+alias: Next hour precipitation
+triggers:
+  - trigger: time
+    at: "20:00:00"
+actions:
+  - action: weather.get_forecasts
+    target:
+      entity_id: weather.idokep_erd
+    data:
+      type: hourly
+    response_variable: forecast_data
+  - variables:
+      next_hour: "{{ forecast_data['weather.idokep_erd'].forecast[0] }}"
+  - action: notify.notify
+    data:
+      message: >
+        {{ next_hour.precipitation }} mm of precipitation and a
+        {{ next_hour.precipitation_probability }}% chance are expected in the next hour.
+```
+
+</details>
+
+<a id="english-migration"></a>
 
 ### 🔄 Switching from FabianGabor/HA-Idokep
 
-Both use the `idokep` domain, so only one can be installed.
+Both integrations use the `idokep` domain, so only one can be installed at a time. The migration steps depend on your Home Assistant version.
 
-- **Home Assistant 2026.11 or newer** (HACS is now the built-in **Marketplace**): the Marketplace removes HA-Idokep only together with its integration entries. Write down your old entity IDs, use **Delete and uninstall** on HA-Idokep, install this integration, restart, add your places again, then rename the new entities to the old entity IDs. History and long-term statistics continue under the old IDs.
-- **Older Home Assistant with HACS:** remove HA-Idokep in HACS but **keep its integration entries**, install this integration and restart. The entries are taken over and the entity IDs stay the same.
+#### Home Assistant 2026.11 or newer (Marketplace)
 
-➡️ [Step-by-step guide (Hungarian)](#atallas)
+Marketplace removal also deletes the old integration's entries, and the new integration cannot be installed while the old one is present. Add locations again, then rename entities back to their previous IDs to preserve history and long-term statistics.
+
+1. Record the old entity IDs under **Settings → Devices & services → Entities** by searching for `idokep`. Common examples include `weather.idokep_<place>`, `sensor.idokep_temperature`, `sensor.idokep_weather_condition` and `binary_sensor.idokep_weather_alert`.
+2. Open **Settings → Marketplace**, select **Időkép** (FabianGabor), then use the top-right **⋮** menu to choose **Uninstall** and **Delete and uninstall**.
+3. Install **Időkép Weather Component** and restart Home Assistant.
+4. Add the **Időkép** integration and configure the same locations as before.
+5. In each new entity's settings, change its entity ID back to the old one (for example, `sensor.idokep_<place>_temperature` to `sensor.idokep_temperature`).
+
+> [!NOTE]
+> A history migration warning such as *“Cannot migrate history … because the new entity_id is already in use”* is expected. Existing history remains; only a few minutes of data under the new ID are not moved.
+
+The weather entity ID usually matches already and does not need renaming. Automations and dashboards continue to work when their old entity IDs are restored.
+
+#### Older Home Assistant versions with HACS
+
+1. In HACS, open **HA-Idokep** and select **Remove**.
+2. If HA-Idokep was added as a custom repository, you can also remove it from HACS **Custom repositories**.
+3. Install **Időkép Weather Component** from HACS and restart Home Assistant.
+
+> [!CAUTION]
+> Do **not** delete the existing Időkép entries under **Settings → Devices & services → Időkép**; otherwise, entities will be recreated with new IDs.
+
+The integration automatically adopts the existing entries and keeps entity IDs. The weather entity, temperature, conditions, short forecast, sunrise/sunset, storm and connection binary sensors, and alert sensors remain. Old summary/per-severity alert binary sensors are replaced by per-type alert sensors. The warning forecast and radar intensity sensors (including 30/60-minute estimates, when coordinates are available) are new.
+
+If an entity is missing, check **Settings → System → Logs** and report it in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
+
+➡️ [Hungarian step-by-step guide](#atallas)
+
+<a id="english-limits"></a>
 
 ### 🚧 Limits
 
-idokep.hu has no public API. Weather, smog and pollen data are read every 20 minutes; each map station has an independent, configurable 5-minute-to-1-hour update interval. A change on the website can break parts of the integration. Add map stations as separate entries by selecting them from the available-stations dropdown. Different stations may not provide every measurement, and the page's map formats can change. 🐞 Please report problems in the [issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues).
+This is not an official integration and is not supported by Időkép. Availability and data accuracy are not guaranteed.
+
+Location weather refreshes every 20 minutes (two API requests), station measurements every 10 minutes and the radar index every five minutes.
+
+Daily precipitation is not available. Radar intensity categories are estimated from image pixel colors, not calibrated mm/h values. Station measurements vary by station. The integration supports Hungarian locations.
+
+<a id="english-faq"></a>
+
+### ❓ Frequently asked questions
+
+<details>
+<summary><b>I get Budapest data even though I configured another place.</b></summary>
+
+Időkép may return Budapest for an unrecognized place name. The integration reports a configuration error rather than setting up Budapest; older entries show a warning in the log. Correct the name using **Reconfigure**.
+
+</details>
+
+<details>
+<summary><b>Why is the condition <code>unknown</code>?</b></summary>
+
+Időkép returned a description that is not mapped yet. Check the log for the description and report it in the issue tracker.
+
+</details>
+
+<details>
+<summary><b>Why isn't the daily forecast in the weather entity attributes?</b></summary>
+
+Home Assistant exposes forecasts through the `weather.get_forecasts` action, not as attributes. See [Getting the forecast](#english-forecast). Időkép's API does not provide daily precipitation.
+
+</details>
+
+<details>
+<summary><b>Why doesn't the data refresh more often?</b></summary>
+
+To avoid excessive requests, location weather refreshes every 20 minutes, station measurements every 10 minutes and the radar index every five minutes.
+
+</details>
+
+<a id="english-issues"></a>
+
+### 🐞 Reporting issues
+
+Report bugs or missing weather condition mappings in the [GitHub issue tracker](https://github.com/rinyakok/homeassistant_idokep/issues). Please include:
+
+- 📍 The place name.
+- 🏠 Your Home Assistant version.
+- 📜 Relevant lines from **Settings → System → Logs** (filter for `idokep`).
 
 ---

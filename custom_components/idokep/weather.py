@@ -17,12 +17,13 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import IdokepConfigEntry
+from . import IdokepConfigEntry, get_entry_data
 from .const import (
     ATTR_API_CONDITION,
     ATTR_API_CURRENT,
     ATTR_API_DAILY_FORECAST,
     ATTR_API_HOURLY_FORECAST,
+    ATTR_API_LOCATION_COORDINATES,
     ATTR_API_NATIVE_TEMPERATURE,
     ATTR_API_SHORT_FORECAST,
     ATTRIBUTION,
@@ -39,7 +40,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the weather entity of one location."""
-    async_add_entities([IdokepWeather(entry.runtime_data.coordinator)])
+    async_add_entities([IdokepWeather(get_entry_data(hass, entry).coordinator)])
 
 
 class IdokepWeather(SingleCoordinatorWeatherEntity[WeatherUpdateCoordinator]):
@@ -84,13 +85,18 @@ class IdokepWeather(SingleCoordinatorWeatherEntity[WeatherUpdateCoordinator]):
         """
         hourly = self.coordinator.data[ATTR_API_HOURLY_FORECAST]
         this_hour = hourly[0] if hourly else {}
-        return {
+        attributes = {
             "precipitation": this_hour.get("precipitation"),
             "precipitation_probability": this_hour.get("precipitation_probability"),
             "short_forecast": self.coordinator.data[ATTR_API_CURRENT].get(
                 ATTR_API_SHORT_FORECAST
             ),
         }
+        coordinates = self.coordinator.data.get(ATTR_API_LOCATION_COORDINATES)
+        if coordinates is not None:
+            attributes["latitude"] = coordinates[0]
+            attributes["longitude"] = coordinates[1]
+        return attributes
 
     @callback
     def _async_forecast_daily(self) -> list[Forecast] | None:

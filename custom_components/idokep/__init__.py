@@ -3,41 +3,46 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_LOCATION,
-    CONF_POLLEN_CONFIG_ENTRY,
-    CONF_RADAR_CONFIG_ENTRY,
-    CONF_SMOG_CONFIG_ENTRY,
-    CONF_STATION_CONFIG_ENTRY,
+    CONF_STATION_USER,
     CONFIG_FLOW_VERSION,
     DOMAIN,
     LEGACY_CONF_LOCATION,
     LEGACY_DEFAULT_TITLE,
     LEGACY_UNIQUE_ID,
     PLATFORMS,
-    POLLEN_PLATFORMS,
-    RADAR_PLATFORMS,
-    SMOG_PLATFORMS,
     STATION_PLATFORMS,
     entry_unique_id,
     weather_unique_id,
 )
-from .coordinator import (
-    PollenUpdateCoordinator,
-    SmogUpdateCoordinator,
-    StationUpdateCoordinator,
-    WeatherUpdateCoordinator,
+from .coordinator import WeatherUpdateCoordinator
+from .radar import (
+    DATA_RADAR,
+    RadarCardResourceView,
+    RadarDataCoordinator,
+    RadarIndexView,
+    RadarTileView,
 )
-from .radar import RadarUpdateCoordinator
+from .station import StationUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+OBSOLETE_ALERT_ENTITY_SUFFIXES = (
+    "weather_alert",
+    "alert_yellow",
+    "alert_orange",
+    "alert_red",
+)
 
 
 @dataclass
@@ -49,54 +54,45 @@ class IdokepData:
 
 @dataclass
 class IdokepStationData:
-    """Runtime data for one station config entry."""
+    """Runtime data for one configured weather station."""
 
     coordinator: StationUpdateCoordinator
 
 
 @dataclass
-class IdokepRadarData:
-    """Runtime data for the global radar config entry."""
+class RadarRuntime:
+    """Runtime state shared by all weather config entries."""
 
-    coordinator: RadarUpdateCoordinator
-
-
-@dataclass
-class IdokepSmogData:
-    """Runtime data for one smog city config entry."""
-
-    coordinator: SmogUpdateCoordinator
+    coordinator: RadarDataCoordinator
+    unsubscribe: Callable[[], None]
+    entry_ids: set[str]
 
 
-@dataclass
-class IdokepPollenData:
-    """Runtime data for one pollen city config entry."""
-
-    coordinator: PollenUpdateCoordinator
+IdokepConfigEntry = ConfigEntry[IdokepData | IdokepStationData]
 
 
-type IdokepConfigEntry = ConfigEntry[
-    IdokepData | IdokepStationData | IdokepRadarData | IdokepSmogData | IdokepPollenData
-]
+def _remove_obsolete_alert_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the previous binary alert entities from the entity registry."""
+    registry = er.async_get(hass)
+    obsolete_unique_ids = {
+        f"{entry.entry_id}_{suffix}" for suffix in OBSOLETE_ALERT_ENTITY_SUFFIXES
+    }
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == "binary_sensor" and entity.unique_id in obsolete_unique_ids:
+            registry.async_remove(entity.entity_id)
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register authenticated radar API endpoints for the Lovelace card."""
+    hass.http.register_view(RadarIndexView())
+    hass.http.register_view(RadarCardResourceView())
+    hass.http.register_view(RadarTileView())
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bool:
-    """Set up one Időkép location."""
-    if entry.data.get(CONF_SMOG_CONFIG_ENTRY):
-        coordinator = SmogUpdateCoordinator(hass, entry)
-        await coordinator.async_config_entry_first_refresh()
-        entry.runtime_data = IdokepSmogData(coordinator)
-        await hass.config_entries.async_forward_entry_setups(entry, SMOG_PLATFORMS)
-        return True
-
-    if entry.data.get(CONF_POLLEN_CONFIG_ENTRY):
-        coordinator = PollenUpdateCoordinator(hass, entry)
-        await coordinator.async_config_entry_first_refresh()
-        entry.runtime_data = IdokepPollenData(coordinator)
-        await hass.config_entries.async_forward_entry_setups(entry, POLLEN_PLATFORMS)
-        return True
-
-    if entry.data.get(CONF_STATION_CONFIG_ENTRY):
+    """Set up one Időkép location or weather station."""
+    if CONF_STATION_USER in entry.data:
         coordinator = StationUpdateCoordinator(hass, entry)
         await coordinator.async_config_entry_first_refresh()
         entry.runtime_data = IdokepStationData(coordinator)
@@ -104,31 +100,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bo
         await hass.config_entries.async_forward_entry_setups(entry, STATION_PLATFORMS)
         return True
 
-    if entry.data.get(CONF_RADAR_CONFIG_ENTRY):
-        coordinator = RadarUpdateCoordinator(hass, entry)
-        await coordinator.async_config_entry_first_refresh()
-        entry.runtime_data = IdokepRadarData(coordinator)
-        await hass.config_entries.async_forward_entry_setups(entry, RADAR_PLATFORMS)
-        return True
-
     coordinator = WeatherUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
+    _remove_obsolete_alert_entities(hass, entry)
 
     entry.runtime_data = IdokepData(coordinator)
+    radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)
+    if radar_runtime is None:
+        radar_coordinator = RadarDataCoordinator(hass)
+        unsubscribe = radar_coordinator.async_add_listener(lambda: None)
+        radar_runtime = RadarRuntime(radar_coordinator, unsubscribe, set())
+        hass.data[DATA_RADAR] = radar_runtime
+        hass.async_create_task(radar_coordinator.async_refresh())
+    radar_runtime.entry_ids.add(entry.entry_id)
+
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
-
-
-def get_radar_coordinator(
-    hass: HomeAssistant, entry: ConfigEntry
-) -> RadarUpdateCoordinator:
-    """Return the global radar coordinator for its config entry."""
-    runtime_data = entry.runtime_data
-    if not isinstance(runtime_data, IdokepRadarData):
-        raise RuntimeError("Radar config entry has invalid runtime data")
-    return runtime_data.coordinator
 
 
 async def _async_reload_on_change(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -138,17 +127,19 @@ async def _async_reload_on_change(hass: HomeAssistant, entry: ConfigEntry) -> No
 
 async def async_unload_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bool:
     """Unload a config entry."""
-    if entry.data.get(CONF_SMOG_CONFIG_ENTRY):
-        platforms = SMOG_PLATFORMS
-    elif entry.data.get(CONF_POLLEN_CONFIG_ENTRY):
-        platforms = POLLEN_PLATFORMS
-    elif entry.data.get(CONF_STATION_CONFIG_ENTRY):
-        platforms = STATION_PLATFORMS
-    elif entry.data.get(CONF_RADAR_CONFIG_ENTRY):
-        platforms = RADAR_PLATFORMS
-    else:
-        platforms = PLATFORMS
-    return await hass.config_entries.async_unload_platforms(entry, platforms)
+    is_station = CONF_STATION_USER in entry.data
+    platforms = STATION_PLATFORMS if is_station else PLATFORMS
+    unloaded = await hass.config_entries.async_unload_platforms(entry, platforms)
+    if unloaded:
+        if is_station:
+            return True
+        radar_runtime: RadarRuntime | None = hass.data.get(DATA_RADAR)
+        if radar_runtime is not None:
+            radar_runtime.entry_ids.discard(entry.entry_id)
+            if not radar_runtime.entry_ids:
+                radar_runtime.unsubscribe()
+                hass.data.pop(DATA_RADAR, None)
+    return unloaded
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
