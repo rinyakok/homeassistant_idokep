@@ -471,7 +471,7 @@ async def test_reconfigure_keeps_entity_ids(hass: HomeAssistant, fake_idokep) ->
     registry = er.async_get(hass)
     weather = registry.async_get("weather.idokep_erd")
     assert weather.unique_id == f"{entry.entry_id}_weather_gyor"
-    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 20
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 23
     assert hass.states.get("weather.idokep_erd") is not None
     assert sum("/api/city/" in url for url in fake_idokep.requested) == 1
     assert any(
