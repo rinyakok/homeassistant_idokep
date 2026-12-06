@@ -15,12 +15,17 @@ DEFAULT_LOCATION = "Budapest"
 # as the FabianGabor/HA-Idokep integration, so its users can switch over.
 CONFIG_FLOW_VERSION = 2
 CONF_LOCATION = "location"
+CONF_LOCATION_COORDINATES = "location_coordinates"
+CONF_STATION_USER = "station_user"
+CONF_STATION_ID = "station_id"
+CONF_STATION_NAME = "station_name"
+CONF_STATION_PLACE = "station_place"
+STATION_FIELDS = "hom,p,szelirany,szelero,szellokes,rh,csap1,csap24"
 
-# Option: length of the daily forecast. 30 days needs one more page
-# (/30napos/) per update.
+# The Időkép mobile API provides up to 21 daily forecasts.
 CONF_FORECAST_DAYS = "forecast_days"
 DEFAULT_FORECAST_DAYS = 15
-FORECAST_DAYS_CHOICES = (15, 30)
+FORECAST_DAYS_CHOICES = (15, 21)
 
 # Separate config entry for one map station.
 CONF_STATION_CONFIG_ENTRY = "station_config_entry"
@@ -56,6 +61,7 @@ LEGACY_UNIQUE_ID = "IdokepWeatherUID"
 LEGACY_DEFAULT_TITLE = "IdokepWeather"
 
 ATTR_API_LOCATION = "location"
+ATTR_API_LOCATION_COORDINATES = "location_coordinates"
 ATTR_API_NATIVE_TEMPERATURE = "native_temperature"
 ATTR_API_NATIVE_TEMPERATURE_UNIT = "native_temperature_unit"
 ATTR_API_ALERTS = "alerts"
@@ -74,10 +80,8 @@ ATTR_API_POLLEN_SENSORS = "pollen_sensors"
 ATTR_API_POLLEN_LOCATION = "pollen_location"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.WEATHER]
 STATION_PLATFORMS = [Platform.SENSOR]
-SMOG_PLATFORMS = [Platform.SENSOR]
-POLLEN_PLATFORMS = [Platform.SENSOR]
-RADAR_PLATFORMS = [Platform.IMAGE, Platform.CAMERA]
 BASE_IDOKEP_URL = "https://www.idokep.hu"
+IDOKEP_API_BASE_URL = "https://androidapi.idokep.hu/api"
 USER_AGENT_TEMPLATE = (
     "HomeAssistant-idokep/{integration_version} "
     "HomeAssistant/{ha_version} "

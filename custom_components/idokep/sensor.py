@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -20,18 +21,14 @@ from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import (
-    IdokepConfigEntry,
-    get_entry_data,
-    get_pollen_data,
-    get_smog_data,
-    get_station_data,
-)
+from . import IdokepConfigEntry, IdokepStationData, get_entry_data
 from .const import (
+    ATTR_API_ALERTS,
     ATTR_API_CONDITION,
     ATTR_API_CONDITION_HU,
     ATTR_API_CURRENT,
     ATTR_API_HAZARDS,
+    ATTR_API_LOCATION_COORDINATES,
     ATTR_API_NATIVE_TEMPERATURE,
     ATTR_API_POLLEN_LOCATION,
     ATTR_API_POLLEN_SENSORS,
@@ -41,23 +38,24 @@ from .const import (
     ATTR_API_SUNRISE,
     ATTR_API_SUNSET,
     ATTRIBUTION,
-    CONF_POLLEN_CONFIG_ENTRY,
-    CONF_SMOG_CONFIG_ENTRY,
-    CONF_STATION_CONFIG_ENTRY,
-    POLLEN_CATEGORIES,
+    CONF_STATION_ID,
+    CONF_STATION_NAME,
+    CONF_STATION_PLACE,
+    CONF_STATION_USER,
 )
 from .coordinator import (
-    PollenUpdateCoordinator,
-    SmogUpdateCoordinator,
-    StationUpdateCoordinator,
+    API_ALERT_TYPES,
+    BUDAPEST_TZ_NAME,
     WeatherUpdateCoordinator,
 )
-from .entity import (
-    idokep_device_info,
-    idokep_pollen_device_info,
-    idokep_smog_device_info,
-    idokep_station_device_info,
+from .entity import idokep_device_info, idokep_station_device_info
+from .radar import (
+    DATA_RADAR,
+    RADAR_FORECAST_MINUTES,
+    RADAR_INTENSITY_OPTIONS,
+    RadarDataCoordinator,
 )
+from .station import StationUpdateCoordinator
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -68,9 +66,16 @@ class IdokepSensorEntityDescription(SensorEntityDescription):
     attributes_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
 
 
+@dataclass(frozen=True, kw_only=True)
+class IdokepStationSensorEntityDescription(SensorEntityDescription):
+    """Describes a weather station measurement sensor."""
+
+    field: str
+
+
 def _today_hazard(data: dict[str, Any]) -> str | None:
     """Return today's hazard note ("Szeles nap"), or None."""
-    today = dt_util.now(dt_util.get_default_time_zone()).date().isoformat()
+    today = dt_util.now(ZoneInfo(BUDAPEST_TZ_NAME)).date().isoformat()
     notes = [
         h["description"] for h in data.get(ATTR_API_HAZARDS, []) if h["date"] == today
     ]
@@ -212,42 +217,197 @@ STATION_SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = (
 )
 
 
+def _alert_state(type_code: str) -> Callable[[dict[str, Any]], StateType]:
+    """Return the severity state for one Időkép alert type."""
+
+    def value(data: dict[str, Any]) -> StateType:
+        alerts = data[ATTR_API_ALERTS]
+        if alerts is None:
+            return None
+        return alerts[type_code]["severity"]
+
+    return value
+
+
+def _alert_attributes(type_code: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Return current and today's numeric levels for one alert type."""
+
+    def attributes(data: dict[str, Any]) -> dict[str, Any]:
+        alerts = data[ATTR_API_ALERTS]
+        if alerts is None:
+            return {"alert_data_available": False}
+        alert = alerts[type_code]
+        return {
+            "type": alert["type"],
+            "description": alert["description"],
+            "level": alert["level"],
+            "now_level": alert["now_level"],
+            "today_level": alert["today_level"],
+            "periods": alert["periods"],
+        }
+
+    return attributes
+
+
+def _other_alerts(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return active records with API types that have no dedicated sensor."""
+    alerts = data[ATTR_API_ALERTS]
+    if alerts is None:
+        return []
+    return [
+        {
+            "type_code": type_code,
+            "description": alert["description"],
+            "level": alert["level"],
+            "severity": alert["severity"],
+            "now_level": alert["now_level"],
+            "today_level": alert["today_level"],
+            "periods": alert["periods"],
+        }
+        for type_code, alert in alerts.items()
+        if type_code not in API_ALERT_TYPES and alert["level"] > 0
+    ]
+
+
+def _other_alert_state(data: dict[str, Any]) -> StateType:
+    """Return the highest severity for active, unrecognized alert types."""
+    alerts = data[ATTR_API_ALERTS]
+    if alerts is None:
+        return None
+    other_alerts = _other_alerts(data)
+    if not other_alerts:
+        return "none"
+    return max(other_alerts, key=lambda alert: alert["level"])["severity"]
+
+
+def _other_alert_attributes(data: dict[str, Any]) -> dict[str, Any]:
+    """Return details of active unrecognized alert types."""
+    if data[ATTR_API_ALERTS] is None:
+        return {"alert_data_available": False}
+    alerts = _other_alerts(data)
+    return {
+        "alert_data_available": True,
+        "alert_count": len(alerts),
+        "level": max((alert["level"] for alert in alerts), default=0),
+        "now_level": max((alert["now_level"] for alert in alerts), default=0),
+        "today_level": max((alert["today_level"] for alert in alerts), default=0),
+        "alerts": alerts,
+    }
+
+
+ALERT_SENSOR_TYPES: tuple[IdokepSensorEntityDescription, ...] = tuple(
+    IdokepSensorEntityDescription(
+        key=f"alert_{type_code}",
+        translation_key=f"alert_{type_code}",
+        icon="mdi:alert-outline",
+        value_fn=_alert_state(type_code),
+        attributes_fn=_alert_attributes(type_code),
+    )
+    for type_code in API_ALERT_TYPES
+) + (
+    IdokepSensorEntityDescription(
+        key="alert_other",
+        translation_key="alert_other",
+        icon="mdi:alert-outline",
+        value_fn=_other_alert_state,
+        attributes_fn=_other_alert_attributes,
+    ),
+)
+
+STATION_SENSOR_TYPES: tuple[IdokepStationSensorEntityDescription, ...] = (
+    IdokepStationSensorEntityDescription(
+        key="station_temperature",
+        translation_key="station_temperature",
+        field="hom",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_pressure",
+        translation_key="station_pressure",
+        field="p",
+        native_unit_of_measurement="hPa",
+        device_class=SensorDeviceClass.PRESSURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_direction",
+        translation_key="station_wind_direction",
+        field="szelirany",
+        native_unit_of_measurement="°",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_speed",
+        translation_key="station_wind_speed",
+        field="szelero",
+        native_unit_of_measurement="m/s",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_wind_gust",
+        translation_key="station_wind_gust",
+        field="szellokes",
+        native_unit_of_measurement="m/s",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_humidity",
+        translation_key="station_humidity",
+        field="rh",
+        native_unit_of_measurement="%",
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_rain_intensity",
+        translation_key="station_rain_intensity",
+        field="csap1",
+        native_unit_of_measurement="mm/h",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    IdokepStationSensorEntityDescription(
+        key="station_daily_rain",
+        translation_key="station_daily_rain",
+        field="csap24",
+        native_unit_of_measurement="mm",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: IdokepConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the sensors of one location or map station."""
-    if entry.data.get(CONF_STATION_CONFIG_ENTRY):
-        coordinator = get_station_data(hass, entry).coordinator
+    """Set up sensors for one location or weather station."""
+    runtime = get_entry_data(hass, entry)
+    if isinstance(runtime, IdokepStationData):
         async_add_entities(
-            IdokepStationSensor(coordinator, description)
+            IdokepStationSensor(runtime.coordinator, description)
             for description in STATION_SENSOR_TYPES
         )
         return
-
-    if entry.data.get(CONF_SMOG_CONFIG_ENTRY):
-        coordinator = get_smog_data(hass, entry).coordinator
-        entities = []
-        for station in coordinator.data[ATTR_API_SMOG_SENSORS].values():
-            entities.append(IdokepSmogSensor(coordinator, station, "pm10"))
-            if station.get("pm25") is not None:
-                entities.append(IdokepSmogSensor(coordinator, station, "pm25"))
-        async_add_entities(entities)
-        return
-
-    if entry.data.get(CONF_POLLEN_CONFIG_ENTRY):
-        coordinator = get_pollen_data(hass, entry).coordinator
-        async_add_entities(
-            IdokepPollenSensor(coordinator, description)
-            for description in POLLEN_SENSOR_TYPES
+    coordinator = runtime.coordinator
+    entities: list[SensorEntity] = [
+        IdokepSensor(coordinator, description)
+        for description in (*SENSOR_TYPES, *ALERT_SENSOR_TYPES)
+    ]
+    coordinates = coordinator.data.get(ATTR_API_LOCATION_COORDINATES)
+    radar_runtime = hass.data.get(DATA_RADAR)
+    if coordinates is not None and radar_runtime is not None:
+        entities.append(
+            IdokepRadarIntensitySensor(radar_runtime.coordinator, entry, coordinates)
         )
-        return
-
-    coordinator = get_entry_data(hass, entry).coordinator
-    async_add_entities(
-        IdokepSensor(coordinator, description) for description in SENSOR_TYPES
-    )
+        entities.extend(
+            IdokepRadarForecastIntensitySensor(
+                radar_runtime.coordinator, entry, coordinates, offset_minutes
+            )
+            for offset_minutes in RADAR_FORECAST_MINUTES
+        )
+    async_add_entities(entities)
 
 
 class IdokepStationSensor(CoordinatorEntity[StationUpdateCoordinator], SensorEntity):
@@ -313,89 +473,125 @@ class IdokepSensor(CoordinatorEntity[WeatherUpdateCoordinator], SensorEntity):
         return self.entity_description.attributes_fn(self.coordinator.data)
 
 
-class IdokepPollenSensor(CoordinatorEntity[PollenUpdateCoordinator], SensorEntity):
-    """A pollen level from one independently configured city."""
+class IdokepStationSensor(CoordinatorEntity[StationUpdateCoordinator], SensorEntity):
+    """A measurement sensor from one Időkép weather station."""
 
     _attr_attribution = ATTRIBUTION
     _attr_has_entity_name = True
-    entity_description: IdokepSensorEntityDescription
+    entity_description: IdokepStationSensorEntityDescription
 
     def __init__(
         self,
-        coordinator: PollenUpdateCoordinator,
-        description: IdokepSensorEntityDescription,
+        coordinator: StationUpdateCoordinator,
+        description: IdokepStationSensorEntityDescription,
     ) -> None:
-        """Initialize the pollen sensor."""
+        """Initialize the station sensor."""
         super().__init__(coordinator)
         self.entity_description = description
-        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{description.key}"
-        self._attr_device_info = idokep_pollen_device_info(coordinator.config_entry)
+        entry = coordinator.config_entry
+        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_device_info = idokep_station_device_info(entry)
 
     @property
     def native_value(self) -> StateType:
-        """Return the latest pollen level."""
-        return self.entity_description.value_fn(self.coordinator.data)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any] | None:
-        """Return pollen metadata."""
-        if self.entity_description.attributes_fn is None:
-            return None
-        return self.entity_description.attributes_fn(self.coordinator.data)
-
-
-class IdokepSmogSensor(CoordinatorEntity[SmogUpdateCoordinator], SensorEntity):
-    """A PM10 or PM2.5 measurement from one smog-map station."""
-
-    _attr_attribution = ATTRIBUTION
-    _attr_has_entity_name = True
-    _attr_native_unit_of_measurement = "µg/m³"
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    def __init__(
-        self,
-        coordinator: SmogUpdateCoordinator,
-        station: dict[str, Any],
-        pollutant: str,
-    ) -> None:
-        """Initialize a station-specific smog sensor."""
-        super().__init__(coordinator)
-        self._station_id = station["id"]
-        self._pollutant = pollutant
-        self._station = station
-        self._attr_unique_id = (
-            f"{coordinator.config_entry.entry_id}_smog_{self._station_id}_{pollutant}"
-        )
-        pollutant_name = "PM10" if pollutant == "pm10" else "PM2.5"
-        self._attr_name = f"{station['name']} {pollutant_name}"
-        self._attr_device_info = idokep_smog_device_info(coordinator.config_entry)
-
-    @property
-    def native_value(self) -> StateType:
-        """Return the latest pollutant measurement."""
-        observation = self.coordinator.data.get(ATTR_API_SMOG_SENSORS, {}).get(
-            self._station_id
-        )
-        return observation.get(self._pollutant) if observation else None
+        """Return the most recent value for this measurement."""
+        return self.coordinator.data["measurements"].get(self.entity_description.field)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return station and measurement metadata."""
-        observation = self.coordinator.data.get(ATTR_API_SMOG_SENSORS, {}).get(
-            self._station_id
-        )
-        if observation is None:
-            return {
-                "station_id": self._station_id,
-                "station_name": self._station["name"],
-                "city": self._station["city"],
-            }
+        """Return station identity and measurement timestamp."""
+        entry = self.coordinator.config_entry
         return {
-            "station_id": observation["id"],
-            "station_name": observation["name"],
-            "city": observation["city"],
-            "source": observation["source"],
-            "latitude": observation["latitude"],
-            "longitude": observation["longitude"],
-            "measured_at": observation["measured_at"],
+            CONF_STATION_USER: entry.data[CONF_STATION_USER],
+            CONF_STATION_ID: entry.data[CONF_STATION_ID],
+            CONF_STATION_NAME: entry.data[CONF_STATION_NAME],
+            CONF_STATION_PLACE: entry.data[CONF_STATION_PLACE],
+            "measurement_timestamp": self.coordinator.data["timestamp"],
+        }
+
+
+class IdokepRadarIntensitySensor(CoordinatorEntity[RadarDataCoordinator], SensorEntity):
+    """Estimate precipitation intensity from the latest radar image pixel."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(RADAR_INTENSITY_OPTIONS)
+    _attr_icon = "mdi:weather-rainy"
+
+    def __init__(
+        self,
+        coordinator: RadarDataCoordinator,
+        entry: IdokepConfigEntry,
+        coordinates: tuple[float, float],
+    ) -> None:
+        """Initialize the location's radar intensity sensor."""
+        super().__init__(coordinator)
+        self._coordinates = coordinates
+        self._attr_unique_id = f"{entry.entry_id}_radar_intensity"
+        self._attr_device_info = idokep_device_info(entry)
+        self._attr_translation_key = "radar_intensity"
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the estimated radar intensity at the configured location."""
+        reading = self.coordinator.intensity_at(*self._coordinates)
+        return reading[0] if reading is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the source frame time and sampled radar color."""
+        reading = self.coordinator.intensity_at(*self._coordinates)
+        return {
+            "radar_frame_time": self.coordinator.radar_frame_time,
+            "radar_pixel_color": reading[1] if reading is not None else None,
+        }
+
+
+class IdokepRadarForecastIntensitySensor(
+    CoordinatorEntity[RadarDataCoordinator], SensorEntity
+):
+    """Estimate forecast precipitation intensity from a radar image pixel."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(RADAR_INTENSITY_OPTIONS)
+    _attr_icon = "mdi:weather-rainy"
+
+    def __init__(
+        self,
+        coordinator: RadarDataCoordinator,
+        entry: IdokepConfigEntry,
+        coordinates: tuple[float, float],
+        offset_minutes: int,
+    ) -> None:
+        """Initialize one forecast radar intensity sensor."""
+        super().__init__(coordinator)
+        self._coordinates = coordinates
+        self._offset_minutes = offset_minutes
+        self._attr_unique_id = f"{entry.entry_id}_radar_intensity_{offset_minutes}min"
+        self._attr_device_info = idokep_device_info(entry)
+        self._attr_translation_key = f"radar_intensity_{offset_minutes}min"
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the forecast radar intensity at the configured location."""
+        reading = self.coordinator.forecast_intensity_at(
+            self._offset_minutes, *self._coordinates
+        )
+        return reading[0] if reading is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the forecast time and sampled radar color."""
+        reading = self.coordinator.forecast_intensity_at(
+            self._offset_minutes, *self._coordinates
+        )
+        return {
+            "forecast_minutes": self._offset_minutes,
+            "forecast_time": self.coordinator.radar_forecast_times.get(
+                self._offset_minutes
+            ),
+            "radar_pixel_color": reading[1] if reading is not None else None,
         }
