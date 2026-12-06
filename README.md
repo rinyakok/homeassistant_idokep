@@ -115,6 +115,8 @@ Egy „Érd” nevű helyszínnél, angol nyelvű Home Assistantben:
 
 | Entitás | Leírás |
 |---|---|
+| 🖼️ `image.idokep_radar_latest_radar_image` | A legfrissebb Időkép-radarkép, minden helyszínnel közös |
+| 🎞️ `camera.idokep_radar_radar_image_stream` | Az előző órában letöltött radarképeket ciklikusan megjelenítő kamera; újraindítás után fokozatosan telik fel a képtörténet |
 | 🌦️ `weather.idokep_erd` | Aktuális időjárás, napi és óránkénti előrejelzés |
 | 🌡️ `sensor.idokep_erd_temperature` | Aktuális hőmérséklet (°C) |
 | ☁️ `sensor.idokep_erd_condition` | Aktuális állapot Home Assistant formában (pl. `rainy`, `partlycloudy`) |

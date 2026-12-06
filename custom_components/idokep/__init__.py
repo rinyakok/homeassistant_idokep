@@ -130,6 +130,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: IdokepConfigEntry) -> bo
     return True
 
 
+def get_radar_coordinator(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> RadarUpdateCoordinator:
+    """Return the global radar coordinator for its config entry."""
+    return hass.data[DATA_RADAR][entry.entry_id]
+
+
 async def _async_reload_on_change(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload the entry when its options change."""
     await hass.config_entries.async_reload(entry.entry_id)

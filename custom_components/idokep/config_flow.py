@@ -36,9 +36,14 @@ from .const import (
     CONF_STATION_USER,
     CONFIG_FLOW_VERSION,
     DEFAULT_FORECAST_DAYS,
+    DEFAULT_STATION_UPDATE_INTERVAL,
     DOMAIN,
     FORECAST_DAYS_CHOICES,
+    RADAR_CONFIG_ENTRY_TITLE,
+    RADAR_CONFIG_ENTRY_UNIQUE_ID,
+    STATION_UPDATE_INTERVAL_CHOICES,
     entry_unique_id,
+    station_entry_unique_id,
     weather_unique_id,
 )
 from .coordinator import (
@@ -102,12 +107,67 @@ def _schema(default: str | None = None) -> vol.Schema:
     )
 
 
+def _station_option(station: dict[str, str]) -> str:
+    """Return a user-visible station option with its ID for disambiguation."""
+    return f"{station['name']} ({station['id']})"
+
+
+def _station_schema(stations: list[dict[str, str]]) -> vol.Schema:
+    """Return a dropdown populated with available map stations."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_MEASUREMENT_POINT): SelectSelector(
+                SelectSelectorConfig(
+                    options=[_station_option(station) for station in stations],
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+        }
+    )
+
+
+def _city_schema(city_key: str, cities: list[str]) -> vol.Schema:
+    """Return an optional city selector populated with available map data."""
+    return vol.Schema(
+        {
+            vol.Optional(city_key): SelectSelector(
+                SelectSelectorConfig(
+                    options=cities,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+        }
+    )
+
+
 class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config flow for Idokep: one entry per location."""
 
     VERSION = CONFIG_FLOW_VERSION
     _station_profile: StationProfile | None = None
     _station_reconfigure_entry: ConfigEntry | None = None
+
+    async def async_step_import(self, user_input: dict[str, Any]) -> FlowResult:
+        """Create the integration's single global radar entry."""
+        if not user_input.get(CONF_RADAR_CONFIG_ENTRY):
+            return self.async_abort(reason="not_supported")
+        await self.async_set_unique_id(RADAR_CONFIG_ENTRY_UNIQUE_ID)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=RADAR_CONFIG_ENTRY_TITLE,
+            data={CONF_RADAR_CONFIG_ENTRY: True},
+        )
+
+    async def async_step_radar(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Add the single global radar image and stream entry."""
+        await self.async_set_unique_id(RADAR_CONFIG_ENTRY_UNIQUE_ID)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=RADAR_CONFIG_ENTRY_TITLE,
+            data={CONF_RADAR_CONFIG_ENTRY: True},
+        )
 
     @staticmethod
     @callback
@@ -365,7 +425,7 @@ class IdokepConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class IdokepOptionsFlow(OptionsFlow):
-    """Options of one location: the length of the daily forecast."""
+    """Options of one location."""
 
     def __init__(self, config_entry: ConfigEntry) -> None:
         """Store the entry explicitly for Home Assistant versions before 2024.11."""
@@ -380,25 +440,32 @@ class IdokepOptionsFlow(OptionsFlow):
 
         if user_input is not None:
             return self.async_create_entry(
-                data={CONF_FORECAST_DAYS: int(user_input[CONF_FORECAST_DAYS])}
+                data={
+                    CONF_STATION_UPDATE_INTERVAL: int(
+                        user_input[CONF_STATION_UPDATE_INTERVAL]
+                    )
+                }
             )
 
-        current = self._config_entry.options.get(
-            CONF_FORECAST_DAYS, DEFAULT_FORECAST_DAYS
+        interval = self._config_entry.options.get(
+            CONF_STATION_UPDATE_INTERVAL, DEFAULT_STATION_UPDATE_INTERVAL
         )
         if current not in FORECAST_DAYS_CHOICES:
             current = DEFAULT_FORECAST_DAYS
         return self.async_show_form(
-            step_id="init",
+            step_id="station",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_FORECAST_DAYS, default=str(current)): (
-                        SelectSelector(
-                            SelectSelectorConfig(
-                                options=[str(d) for d in FORECAST_DAYS_CHOICES],
-                                mode=SelectSelectorMode.LIST,
-                                translation_key=CONF_FORECAST_DAYS,
-                            )
+                    vol.Required(
+                        CONF_STATION_UPDATE_INTERVAL, default=str(interval)
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                str(minutes)
+                                for minutes in STATION_UPDATE_INTERVAL_CHOICES
+                            ],
+                            mode=SelectSelectorMode.LIST,
+                            translation_key=CONF_STATION_UPDATE_INTERVAL,
                         )
                     )
                 }
